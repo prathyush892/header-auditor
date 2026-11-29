@@ -26,8 +26,15 @@ import {
   errorBodySchema,
   type Health,
   healthSchema,
+  type ListSitesOptions,
+  type NewSite,
   type SessionResponse,
   sessionResponseSchema,
+  type Site,
+  type SiteChanges,
+  type SitePage,
+  sitePageSchema,
+  siteSchema,
 } from "./schemas";
 
 /** Browser-facing prefix that next.config.ts proxies to the API. */
@@ -35,6 +42,40 @@ export const API_PROXY_PREFIX = "/api";
 export const CSRF_HEADER = "x-csrf-token";
 export const REQUEST_ID_HEADER = "x-request-id";
 export const DEFAULT_TIMEOUT_MS = 15_000;
+
+/** Site ids are UUIDs (Postgres prints them lower-case). */
+const SITE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const MAX_SITES_PAGE_SIZE = 100;
+
+/** True for something that can be a site id; anything else can't exist, so don't ask. */
+export function isSiteId(value: string): boolean {
+  return SITE_ID.test(value);
+}
+
+function sitePath(id: string, suffix = ""): string {
+  if (!isSiteId(id)) throw new TypeError("Invalid site id");
+  return `/sites/${id.toLowerCase()}${suffix}`;
+}
+
+/** `/sites?limit=20&cursor=...`, with the cursor percent-encoded. */
+export function sitesListPath(options: ListSitesOptions = {}): string {
+  const params: string[] = [];
+  if (options.limit !== undefined) {
+    if (
+      !Number.isInteger(options.limit) ||
+      options.limit < 1 ||
+      options.limit > MAX_SITES_PAGE_SIZE
+    ) {
+      throw new RangeError(`limit must be an integer from 1 to ${String(MAX_SITES_PAGE_SIZE)}`);
+    }
+    params.push(`limit=${String(options.limit)}`);
+  }
+  if (options.cursor !== undefined) {
+    if (options.cursor === "") throw new TypeError("cursor must not be empty");
+    params.push(`cursor=${encodeURIComponent(options.cursor)}`);
+  }
+  return params.length === 0 ? "/sites" : `/sites?${params.join("&")}`;
+}
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 const UNSAFE_METHODS: ReadonlySet<HttpMethod> = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -82,6 +123,14 @@ export interface ApiClient {
   session(options?: CallOptions): Promise<CurrentSession | null>;
   logout(options?: CallOptions): Promise<void>;
   logoutAll(options?: CallOptions): Promise<void>;
+  /** One page of the signed-in user's sites, newest first. */
+  listSites(list?: ListSitesOptions, options?: CallOptions): Promise<SitePage>;
+  getSite(id: string, options?: CallOptions): Promise<Site>;
+  createSite(site: NewSite, options?: CallOptions): Promise<Site>;
+  updateSite(id: string, changes: SiteChanges, options?: CallOptions): Promise<Site>;
+  deleteSite(id: string, options?: CallOptions): Promise<void>;
+  /** Asks the API to look up the site's DNS TXT record now. */
+  verifySite(id: string, options?: CallOptions): Promise<Site>;
 }
 
 interface RequestSpec<T> {
@@ -247,6 +296,16 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     return parsed.data;
   }
 
+  /** Like `request`, but a malformed site id rejects instead of throwing synchronously. */
+  async function siteRequest<T>(
+    id: string,
+    suffix: string,
+    spec: Omit<RequestSpec<T>, "path">,
+  ): Promise<T> {
+    const path = sitePath(id, suffix);
+    return await request({ ...spec, path });
+  }
+
   async function fetchSession(signal: AbortSignal | undefined): Promise<CurrentSession | null> {
     try {
       const current = await request(
@@ -300,5 +359,42 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     session: (call = {}) => fetchSession(call.signal),
     logout: (call = {}) => endSession("/auth/logout", call.signal),
     logoutAll: (call = {}) => endSession("/auth/logout-all", call.signal),
+    listSites: (list = {}, call = {}) =>
+      request({
+        method: "GET",
+        path: sitesListPath(list),
+        schema: sitePageSchema,
+        signal: call.signal,
+      }),
+    getSite: (id, call = {}) =>
+      siteRequest(id, "", { method: "GET", schema: siteSchema, signal: call.signal }),
+    createSite: (site, call = {}) =>
+      request({
+        method: "POST",
+        path: "/sites",
+        // Exactly these two fields: the API rejects unknown keys, and a new
+        // site can't start on a schedule before it is verified anyway.
+        body: { name: site.name, url: site.url },
+        schema: siteSchema,
+        signal: call.signal,
+      }),
+    updateSite: (id, changes, call = {}) => {
+      const body: Record<string, string> = {};
+      if (changes.name !== undefined) body.name = changes.name;
+      if (changes.schedule !== undefined) body.schedule = changes.schedule;
+      if (Object.keys(body).length === 0) {
+        return Promise.reject(new TypeError("updateSite needs at least one change"));
+      }
+      return siteRequest(id, "", {
+        method: "PATCH",
+        body,
+        schema: siteSchema,
+        signal: call.signal,
+      });
+    },
+    deleteSite: (id, call = {}) =>
+      siteRequest<undefined>(id, "", { method: "DELETE", signal: call.signal }),
+    verifySite: (id, call = {}) =>
+      siteRequest(id, "/verify", { method: "POST", schema: siteSchema, signal: call.signal }),
   };
 }

@@ -8,9 +8,12 @@ export {
   DEFAULT_TIMEOUT_MS,
   type HttpMethod,
   isJsonContentType,
+  isSiteId,
   isValidApiPath,
+  MAX_SITES_PAGE_SIZE,
   normalizeBaseUrl,
   REQUEST_ID_HEADER,
+  sitesListPath,
 } from "./client";
 export {
   ApiError,
