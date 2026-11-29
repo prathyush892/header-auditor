@@ -11,7 +11,7 @@ import { useSession } from "@/lib/session";
 import { Button } from "./button";
 import { Logo } from "./logo";
 
-const NAV = [{ href: "/dashboard", label: "Overview" }] as const;
+const NAV = [{ href: "/dashboard", label: "Sites" }] as const;
 
 /**
  * Frame for every signed-in page. Renders nothing private until the API has
