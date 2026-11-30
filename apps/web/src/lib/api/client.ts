@@ -26,8 +26,15 @@ import {
   errorBodySchema,
   type Health,
   healthSchema,
+  type ListScansOptions,
   type ListSitesOptions,
   type NewSite,
+  type Scan,
+  type ScanDetail,
+  scanDetailSchema,
+  type ScanPage,
+  scanPageSchema,
+  scanSchema,
   type SessionResponse,
   sessionResponseSchema,
   type Site,
@@ -57,8 +64,7 @@ function sitePath(id: string, suffix = ""): string {
   return `/sites/${id.toLowerCase()}${suffix}`;
 }
 
-/** `/sites?limit=20&cursor=...`, with the cursor percent-encoded. */
-export function sitesListPath(options: ListSitesOptions = {}): string {
+function pagedPath(base: string, options: ListSitesOptions): string {
   const params: string[] = [];
   if (options.limit !== undefined) {
     if (
@@ -74,7 +80,23 @@ export function sitesListPath(options: ListSitesOptions = {}): string {
     if (options.cursor === "") throw new TypeError("cursor must not be empty");
     params.push(`cursor=${encodeURIComponent(options.cursor)}`);
   }
-  return params.length === 0 ? "/sites" : `/sites?${params.join("&")}`;
+  return params.length === 0 ? base : `${base}?${params.join("&")}`;
+}
+
+/** `/sites?limit=20&cursor=...`, with the cursor percent-encoded. */
+export function sitesListPath(options: ListSitesOptions = {}): string {
+  return pagedPath("/sites", options);
+}
+
+/** `/sites/:id/scans?limit=&cursor=`; throws TypeError for a malformed site id. */
+export function scansListPath(siteId: string, options: ListScansOptions = {}): string {
+  return pagedPath(sitePath(siteId, "/scans"), options);
+}
+
+/** `/sites/:id/scans/:scanId`; both ids must be UUIDs. */
+export function scanPath(siteId: string, scanId: string): string {
+  if (!isSiteId(scanId)) throw new TypeError("Invalid scan id");
+  return sitePath(siteId, `/scans/${scanId.toLowerCase()}`);
 }
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -131,6 +153,16 @@ export interface ApiClient {
   deleteSite(id: string, options?: CallOptions): Promise<void>;
   /** Asks the API to look up the site's DNS TXT record now. */
   verifySite(id: string, options?: CallOptions): Promise<Site>;
+  /**
+   * Queues a manual scan (202). Rejects with ApiError `SCAN_IN_PROGRESS` (409)
+   * when the site already has one queued or running, `SCAN_LIMIT_REACHED` (429)
+   * at the per-user cap, or `QUEUE_UNAVAILABLE` (503).
+   */
+  startScan(siteId: string, options?: CallOptions): Promise<Scan>;
+  /** One page of a site's scan history (summaries, no findings), newest first. */
+  listScans(siteId: string, list?: ListScansOptions, options?: CallOptions): Promise<ScanPage>;
+  /** A scan's status and, once it has succeeded, its findings. */
+  getScan(siteId: string, scanId: string, options?: CallOptions): Promise<ScanDetail>;
 }
 
 interface RequestSpec<T> {
@@ -306,6 +338,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     return await request({ ...spec, path });
   }
 
+  /** `request` with a path built by `build`; a TypeError from it becomes a rejection. */
+  async function requestAt<T>(build: () => string, spec: Omit<RequestSpec<T>, "path">) {
+    const path = build();
+    return await request({ ...spec, path });
+  }
+
   async function fetchSession(signal: AbortSignal | undefined): Promise<CurrentSession | null> {
     try {
       const current = await request(
@@ -396,5 +434,20 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       siteRequest<undefined>(id, "", { method: "DELETE", signal: call.signal }),
     verifySite: (id, call = {}) =>
       siteRequest(id, "/verify", { method: "POST", schema: siteSchema, signal: call.signal }),
+    // No body: the API rejects options it doesn't know, and there are none yet.
+    startScan: (siteId, call = {}) =>
+      siteRequest(siteId, "/scans", { method: "POST", schema: scanSchema, signal: call.signal }),
+    listScans: (siteId, list = {}, call = {}) =>
+      requestAt(() => scansListPath(siteId, list), {
+        method: "GET",
+        schema: scanPageSchema,
+        signal: call.signal,
+      }),
+    getScan: (siteId, scanId, call = {}) =>
+      requestAt(() => scanPath(siteId, scanId), {
+        method: "GET",
+        schema: scanDetailSchema,
+        signal: call.signal,
+      }),
   };
 }

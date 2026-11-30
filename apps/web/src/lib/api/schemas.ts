@@ -70,6 +70,64 @@ export const sitePageSchema = z.object({
   nextCursor: z.string().min(1).nullable(),
 });
 
+/** Scan lifecycle, as `GET /sites/:id/scans/:scanId` spells it (apps/api/src/scans). */
+export const SCAN_STATUSES = ["queued", "running", "succeeded", "failed"] as const;
+export const scanStatusSchema = z.enum(SCAN_STATUSES);
+export const SCAN_TRIGGERS = ["manual", "scheduled"] as const;
+export const GRADES = ["A", "B", "C", "D", "F"] as const;
+export const gradeSchema = z.enum(GRADES);
+
+/** Which part of the engine produced a finding. */
+export const FINDING_CATEGORIES = ["headers", "tls", "content", "dns", "well_known"] as const;
+export const findingCategorySchema = z.enum(FINDING_CATEGORIES);
+export const FINDING_STATUSES = ["pass", "warn", "fail", "info"] as const;
+export const findingStatusSchema = z.enum(FINDING_STATUSES);
+
+/** A check's result. Same invariant as core's `makeFinding`: 0 <= score <= weight. */
+export const findingSchema = z
+  .object({
+    category: findingCategorySchema,
+    check: z.string().min(1),
+    status: findingStatusSchema,
+    detail: z.string(),
+    weight: z.number().int().nonnegative(),
+    score: z.number().int().nonnegative(),
+    recommendation: z.string(),
+  })
+  .refine((f) => f.score <= f.weight, { message: "score must not exceed weight", path: ["score"] });
+
+/** One scan without its findings, as the history endpoint lists it. */
+export const scanSchema = z.object({
+  id: z.string().min(1),
+  siteId: z.string().min(1),
+  status: scanStatusSchema,
+  trigger: z.enum(SCAN_TRIGGERS),
+  requestedUrl: z.url({ protocol: /^https?$/ }),
+  finalUrl: z.url({ protocol: /^https?$/ }).nullable(),
+  httpStatus: z.number().int().min(100).max(599).nullable(),
+  score: z.number().int().min(0).max(100).nullable(),
+  grade: gradeSchema.nullable(),
+  engineVersion: z.string().nullable(),
+  /** User-safe reason when the scan failed (fixed strings from the worker). */
+  error: z.string().nullable(),
+  createdAt: isoDate,
+  startedAt: isoDate.nullable(),
+  finishedAt: isoDate.nullable(),
+});
+
+/** Body of `GET /sites/:id/scans`: newest first. */
+export const scanPageSchema = z.object({
+  items: z.array(scanSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+
+/** Body of `GET /sites/:id/scans/:scanId`: the summary plus findings in engine order. */
+export const scanDetailSchema = scanSchema.extend({
+  /** Full engine output; the dashboard renders `findings` and treats this as opaque. */
+  report: z.unknown(),
+  findings: z.array(findingSchema),
+});
+
 /** The one error shape every API failure uses (see apps/api/src/errors.ts). */
 export const errorBodySchema = z.object({
   error: z.object({
@@ -88,6 +146,14 @@ export type Schedule = z.infer<typeof scheduleSchema>;
 export type VerificationRecord = z.infer<typeof verificationRecordSchema>;
 export type Site = z.infer<typeof siteSchema>;
 export type SitePage = z.infer<typeof sitePageSchema>;
+export type ScanStatus = z.infer<typeof scanStatusSchema>;
+export type Grade = z.infer<typeof gradeSchema>;
+export type FindingCategory = z.infer<typeof findingCategorySchema>;
+export type FindingStatus = z.infer<typeof findingStatusSchema>;
+export type ScanFinding = z.infer<typeof findingSchema>;
+export type Scan = z.infer<typeof scanSchema>;
+export type ScanPage = z.infer<typeof scanPageSchema>;
+export type ScanDetail = z.infer<typeof scanDetailSchema>;
 export type ErrorBody = z.infer<typeof errorBodySchema>;
 export type ErrorDetail = NonNullable<ErrorBody["error"]["details"]>[number];
 
@@ -108,9 +174,12 @@ export interface SiteChanges {
   readonly schedule?: Schedule;
 }
 
+/** Cursor pagination options shared by `GET /sites` and `GET /sites/:id/scans`. */
 export interface ListSitesOptions {
   /** 1-100; the API defaults to 20. */
   readonly limit?: number;
   /** `nextCursor` from the previous page. */
   readonly cursor?: string;
 }
+
+export type ListScansOptions = ListSitesOptions;

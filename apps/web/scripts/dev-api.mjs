@@ -10,9 +10,18 @@
 //   DEV_API_VERIFICATION=dns     (default) real TXT lookups, like production
 //   DEV_API_VERIFICATION=accept  every check passes, to try the verified UI
 //                                for a domain you can't edit. Dev only.
+//
+// Scans (POST /sites/:id/scans) never leave the machine: a stand-in worker
+// runs the real header checks from @header-auditor/core over canned headers.
+// The site's host name picks the canned response:
+//   good.<anything>   every recommended header (grade A)
+//   fail.<anything>   the scan fails with "The site did not respond in time."
+//   anything else     a typical half-configured site
+import { buildReport, HeaderMap, reportToJson, runAll } from "@header-auditor/core";
 import {
   createVerifierFromConfig,
   MemoryAuthStore,
+  MemoryScanStore,
   MemorySiteStore,
   start,
   verificationRecord,
@@ -50,6 +59,86 @@ if (mode === "accept") {
   process.stderr.write("dev-api: DEV_API_VERIFICATION=accept, every domain check passes\n");
 }
 
+/** @type {Record<string, Record<string, string>>} */
+const CANNED_HEADERS = {
+  good: {
+    "content-type": "text/html",
+    "strict-transport-security": "max-age=63072000; includeSubDomains",
+    "content-security-policy":
+      "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()",
+    "cross-origin-opener-policy": "same-origin",
+  },
+  typical: {
+    "content-type": "text/html",
+    "strict-transport-security": "max-age=86400",
+    "x-content-type-options": "nosniff",
+    server: "nginx/1.25.3",
+    "x-powered-by": "Express",
+    "set-cookie": "session=abc123; Path=/; HttpOnly",
+  },
+};
+
+const siteStore = new MemorySiteStore();
+const scanStore = new MemoryScanStore(siteStore);
+
+/** @param {number} ms */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** What apps/worker would store, minus the network. @param {string} scanId */
+async function runCannedScan(scanId) {
+  const scan = scanStore.all().find((s) => s.id === scanId);
+  if (scan === undefined) return;
+  const host = new URL(scan.requestedUrl).hostname;
+  await sleep(1_000);
+  scanStore.complete(scanId, { status: "RUNNING", startedAt: new Date() });
+  await sleep(2_000);
+  if (host.startsWith("fail.")) {
+    scanStore.complete(scanId, {
+      status: "FAILED",
+      error: "The site did not respond in time.",
+      finishedAt: new Date(),
+    });
+    return;
+  }
+  const headers = host.startsWith("good.") ? CANNED_HEADERS.good : CANNED_HEADERS.typical;
+  const findings = runAll(new HeaderMap(headers), { isHttps: true });
+  const report = buildReport(`${scan.requestedUrl}/`, 200, findings);
+  scanStore.complete(scanId, {
+    status: "SUCCEEDED",
+    finalUrl: report.url,
+    httpStatus: 200,
+    score: report.score,
+    grade: report.grade,
+    engineVersion: "dev-canned",
+    finishedAt: new Date(),
+    report: { headers: reportToJson(report) },
+    findings: findings.map((f, position) => ({
+      category: "HEADERS",
+      check: f.check,
+      status: f.status.toUpperCase(),
+      detail: f.detail,
+      weight: f.weight,
+      score: f.score,
+      recommendation: f.recommendation,
+      position,
+    })),
+  });
+}
+
+/** @type {import("@header-auditor/api").ScanQueue} */
+const cannedQueue = {
+  enqueue(scanId) {
+    runCannedScan(scanId).catch((error) => {
+      process.stderr.write(`dev-api: canned scan failed: ${String(error)}\n`);
+    });
+    return Promise.resolve();
+  },
+};
+
 await start({
   env: {
     ...process.env,
@@ -62,5 +151,6 @@ await start({
     API_ALLOWED_ORIGINS: process.env.API_ALLOWED_ORIGINS ?? "http://localhost:3000",
   },
   auth: { store: new MemoryAuthStore() },
-  sites: { store: new MemorySiteStore(), verification: { verifier } },
+  sites: { store: siteStore, verification: { verifier } },
+  scans: { store: scanStore, queue: cannedQueue },
 });

@@ -13,6 +13,8 @@ export {
   MAX_SITES_PAGE_SIZE,
   normalizeBaseUrl,
   REQUEST_ID_HEADER,
+  scanPath,
+  scansListPath,
   sitesListPath,
 } from "./client";
 export {
