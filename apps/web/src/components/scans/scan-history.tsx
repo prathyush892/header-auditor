@@ -131,8 +131,8 @@ export function ScanHistory({ site }: { readonly site: Site }) {
       )}
       {state.status === "ready" && state.more ? (
         <p className="text-xs text-slate-500">
-          Showing the latest {String(RECENT_SCANS)} scans. Full history and trends come with the
-          grade history view.
+          Showing the latest {String(RECENT_SCANS)} scans. Older ones are on the grade history chart
+          below.
         </p>
       ) : null}
     </div>

@@ -20,7 +20,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { ApiError, type ApiClient, createApiClient, type Site } from "@/lib/api";
 import { fixesFor, snippetsFor } from "@/lib/fix-snippets";
+import { gradePoints, loadScanHistory, pickComparison } from "@/lib/history";
 import { activeScan, countBySeverity, groupFindings, isScanActive } from "@/lib/report";
+import { diffScans } from "@/lib/scan-diff";
 
 import { browserLikeFetch } from "./helpers/browser";
 
@@ -255,5 +257,54 @@ describe("scans ↔ API contract", () => {
 
     const tampered = await failure(api.listScans(site.id, { cursor: "not-a-cursor" }));
     expect(tampered).toMatchObject({ status: 400, code: "VALIDATION_FAILED" });
+  });
+
+  it("history → chart points → diff of the latest two shows what got worse", async () => {
+    const api = await signedInClient();
+    const site = await newSite(api);
+    const good = {
+      "content-type": "text/html",
+      "strict-transport-security": "max-age=31536000; includeSubDomains",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+    };
+    // Week 1: good. Week 2: someone dropped HSTS. Then a failed scan, which
+    // must not show up on the chart or be picked for the comparison.
+    const first = await api.startScan(site.id);
+    completeWithHeaders(first.id, site.url, good);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = await api.startScan(site.id);
+    const withoutHsts = Object.fromEntries(
+      Object.entries(good).filter(([name]) => name !== "strict-transport-security"),
+    );
+    completeWithHeaders(second.id, site.url, withoutHsts);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    queue.failWith = new Error("redis down");
+    await failure(api.startScan(site.id));
+    queue.failWith = undefined;
+
+    const history = await loadScanHistory(api, site.id, { maxScans: 10 });
+    expect(history.scans).toHaveLength(3);
+    const points = gradePoints(history.scans);
+    expect(points.map((p) => p.scanId)).toEqual([first.id, second.id]);
+
+    const pair = pickComparison(points, {});
+    expect(pair).toEqual({ from: first.id, to: second.id });
+    const [a, b] = await Promise.all([
+      api.getScan(site.id, first.id),
+      api.getScan(site.id, second.id),
+    ]);
+    // Argument order doesn't matter: the diff is always older → newer.
+    const diff = diffScans(b, a);
+    expect(diff.from.id).toBe(first.id);
+    expect(diff.worse.map((c) => c.check)).toEqual(["Strict-Transport-Security"]);
+    expect(diff.worse[0]).toMatchObject({ pointsDelta: 20, before: { status: "pass" } });
+    expect(diff.better).toEqual([]);
+    expect(diff.scoreDelta).toBeLessThan(0);
+
+    // Another user can't load either scan to diff it.
+    const stranger = await signedInClient();
+    expect(await failure(stranger.getScan(site.id, first.id))).toMatchObject({ status: 404 });
+    expect(await failure(loadScanHistory(stranger, site.id))).toMatchObject({ status: 404 });
   });
 });

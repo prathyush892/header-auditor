@@ -7,6 +7,7 @@ import { Alert } from "@/components/alert";
 import { Button } from "@/components/button";
 import { ApiError, describeError, isSiteId, type ScanDetail } from "@/lib/api";
 import { fixesFor } from "@/lib/fix-snippets";
+import { compareHref } from "@/lib/history";
 import {
   countBySeverity,
   groupFindings,
@@ -256,6 +257,14 @@ function ReadyReport({
             <p className="text-sm font-medium" aria-live="polite">
               {issueSummary(counts)}
             </p>
+          ) : null}
+          {scan.status === "succeeded" && isSiteId(siteId) ? (
+            <Link
+              href={compareHref(siteId, { to: scan.id })}
+              className="text-sm font-medium text-brand-600 hover:text-brand-700"
+            >
+              Compare with the previous scan
+            </Link>
           ) : null}
         </div>
       </section>

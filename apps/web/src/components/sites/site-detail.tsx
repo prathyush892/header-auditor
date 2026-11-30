@@ -5,6 +5,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import { Alert } from "@/components/alert";
 import { Button } from "@/components/button";
+import { GradeHistory } from "@/components/scans/grade-history";
 import { ScanHistory } from "@/components/scans/scan-history";
 import { ApiError, describeError, isSiteId, type Site } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -129,6 +130,9 @@ export function SiteDetail({ id }: { readonly id: string }) {
       </div>
       <Card title="Scans">
         <ScanHistory site={site} />
+      </Card>
+      <Card title="Grade history">
+        <GradeHistory siteId={site.id} />
       </Card>
       <Card title="Domain ownership">
         <VerificationPanel site={site} onVerified={update} />

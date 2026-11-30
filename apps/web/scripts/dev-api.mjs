@@ -16,6 +16,8 @@
 // The site's host name picks the canned response:
 //   good.<anything>   every recommended header (grade A)
 //   fail.<anything>   the scan fails with "The site did not respond in time."
+//   mixed.<anything>  alternates good / typical on each scan, so the grade
+//                     history chart and the compare page have changes to show
 //   anything else     a typical half-configured site
 import { buildReport, HeaderMap, reportToJson, runAll } from "@header-auditor/core";
 import {
@@ -88,6 +90,20 @@ const scanStore = new MemoryScanStore(siteStore);
 /** @param {number} ms */
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Scans run so far per site, for the alternating `mixed.*` sites. */
+const scansPerSite = new Map();
+
+/** @param {string} host @param {string} siteId */
+function cannedHeadersFor(host, siteId) {
+  if (host.startsWith("good.")) return CANNED_HEADERS.good;
+  if (host.startsWith("mixed.")) {
+    const n = scansPerSite.get(siteId) ?? 0;
+    scansPerSite.set(siteId, n + 1);
+    return n % 2 === 0 ? CANNED_HEADERS.typical : CANNED_HEADERS.good;
+  }
+  return CANNED_HEADERS.typical;
+}
+
 /** What apps/worker would store, minus the network. @param {string} scanId */
 async function runCannedScan(scanId) {
   const scan = scanStore.all().find((s) => s.id === scanId);
@@ -104,7 +120,7 @@ async function runCannedScan(scanId) {
     });
     return;
   }
-  const headers = host.startsWith("good.") ? CANNED_HEADERS.good : CANNED_HEADERS.typical;
+  const headers = cannedHeadersFor(host, scan.siteId);
   const findings = runAll(new HeaderMap(headers), { isHttps: true });
   const report = buildReport(`${scan.requestedUrl}/`, 200, findings);
   scanStore.complete(scanId, {
