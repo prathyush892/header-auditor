@@ -59,7 +59,7 @@ Rules that every step follows:
 - [x] 18. `apps/web`: Next.js app shell, auth pages, typed API client
 - [x] 19. Sites list + add-site flow with ownership verification instructions
 - [x] 20. Scan report page: grade badge, findings grouped by severity, fix recommendations with copy-paste config snippets (nginx, Express/helmet, Next.js headers)
-- [ ] 21. Grade history chart and diff view between two scans ("what got worse")
+- [x] 21. Grade history chart and diff view between two scans ("what got worse")
 - [ ] 22. Public shareable report link (opt-in, unguessable ID) + embeddable grade badge SVG
 
 ## Milestone 5: Alerts, hardening, ship it
