@@ -29,6 +29,8 @@ import {
   type ListScansOptions,
   type ListSitesOptions,
   type NewSite,
+  type PublicReport,
+  publicReportSchema,
   type Scan,
   type ScanDetail,
   scanDetailSchema,
@@ -37,6 +39,8 @@ import {
   scanSchema,
   type SessionResponse,
   sessionResponseSchema,
+  type Share,
+  shareSchema,
   type Site,
   type SiteChanges,
   type SitePage,
@@ -91,6 +95,26 @@ export function sitesListPath(options: ListSitesOptions = {}): string {
 /** `/sites/:id/scans?limit=&cursor=`; throws TypeError for a malformed site id. */
 export function scansListPath(siteId: string, options: ListScansOptions = {}): string {
   return pagedPath(sitePath(siteId, "/scans"), options);
+}
+
+/** Share ids are 32 random bytes in base64url (43 characters, no padding). */
+const SHARE_ID = /^[A-Za-z0-9_-]{43}$/;
+
+/** True for something that can be a share id; anything else can't exist, so don't ask. */
+export function isShareId(value: string): boolean {
+  return SHARE_ID.test(value);
+}
+
+/** `/public/reports/:shareId`; throws TypeError for a malformed id. */
+export function publicReportPath(shareId: string): string {
+  if (!isShareId(shareId)) throw new TypeError("Invalid share id");
+  return `/public/reports/${shareId}`;
+}
+
+/** `/public/badges/:shareId.svg` (relative to the API); throws TypeError for a malformed id. */
+export function badgePath(shareId: string): string {
+  if (!isShareId(shareId)) throw new TypeError("Invalid share id");
+  return `/public/badges/${shareId}.svg`;
 }
 
 /** `/sites/:id/scans/:scanId`; both ids must be UUIDs. */
@@ -163,6 +187,19 @@ export interface ApiClient {
   listScans(siteId: string, list?: ListScansOptions, options?: CallOptions): Promise<ScanPage>;
   /** A scan's status and, once it has succeeded, its findings. */
   getScan(siteId: string, scanId: string, options?: CallOptions): Promise<ScanDetail>;
+  /** Whether the site's report is public, and its share id. */
+  getShare(siteId: string, options?: CallOptions): Promise<Share>;
+  /**
+   * Turns the public link on, keeping an existing one. Rejects with ApiError
+   * `SITE_NOT_VERIFIED` (409) until the domain is verified.
+   */
+  enableShare(siteId: string, options?: CallOptions): Promise<Share>;
+  /** Replaces the link; the old one stops working. `SHARING_DISABLED` (409) when off. */
+  rotateShare(siteId: string, options?: CallOptions): Promise<Share>;
+  /** Turns the public link off (idempotent). */
+  disableShare(siteId: string, options?: CallOptions): Promise<void>;
+  /** The public report behind a share id; `REPORT_NOT_FOUND` (404) for any dead link. */
+  getPublicReport(shareId: string, options?: CallOptions): Promise<PublicReport>;
 }
 
 interface RequestSpec<T> {
@@ -447,6 +484,24 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       requestAt(() => scanPath(siteId, scanId), {
         method: "GET",
         schema: scanDetailSchema,
+        signal: call.signal,
+      }),
+    getShare: (siteId, call = {}) =>
+      siteRequest(siteId, "/share", { method: "GET", schema: shareSchema, signal: call.signal }),
+    enableShare: (siteId, call = {}) =>
+      siteRequest(siteId, "/share", { method: "PUT", schema: shareSchema, signal: call.signal }),
+    rotateShare: (siteId, call = {}) =>
+      siteRequest(siteId, "/share/rotate", {
+        method: "POST",
+        schema: shareSchema,
+        signal: call.signal,
+      }),
+    disableShare: (siteId, call = {}) =>
+      siteRequest<undefined>(siteId, "/share", { method: "DELETE", signal: call.signal }),
+    getPublicReport: (shareId, call = {}) =>
+      requestAt(() => publicReportPath(shareId), {
+        method: "GET",
+        schema: publicReportSchema,
         signal: call.signal,
       }),
   };

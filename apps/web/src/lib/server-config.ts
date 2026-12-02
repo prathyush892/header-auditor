@@ -63,3 +63,24 @@ export const SECURITY_HEADERS: readonly HeaderEntry[] = [
     value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   },
 ];
+
+export interface HeaderRule {
+  readonly source: string;
+  readonly headers: readonly HeaderEntry[];
+}
+
+/**
+ * Header rules for next.config.ts, in order (Next.js lets a later rule
+ * override a header an earlier one set).
+ *
+ * A public report URL is a capability: the share id in its path is the only
+ * thing protecting it. `no-referrer` stops the browser from sending that URL
+ * to any site a visitor follows a link to (`strict-origin-when-cross-origin`
+ * already strips the path cross-site; this also covers same-site and http).
+ */
+export function headerRules(): HeaderRule[] {
+  return [
+    { source: "/:path*", headers: [...SECURITY_HEADERS] },
+    { source: "/r/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+  ];
+}

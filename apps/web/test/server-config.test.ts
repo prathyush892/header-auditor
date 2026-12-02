@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_API_INTERNAL_URL,
+  headerRules,
   parseApiInternalUrl,
   SECURITY_HEADERS,
   WebConfigError,
@@ -42,5 +43,19 @@ describe("SECURITY_HEADERS", () => {
   it("sets nosniff and a referrer policy", () => {
     expect(byName.get("x-content-type-options")).toBe("nosniff");
     expect(byName.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+  });
+});
+
+describe("headerRules", () => {
+  it("applies the security headers everywhere", () => {
+    const [all] = headerRules();
+    expect(all?.source).toBe("/:path*");
+    expect(all?.headers).toEqual(SECURITY_HEADERS);
+  });
+
+  it("sends no Referer at all from public report pages, after the global rule", () => {
+    const last = headerRules().at(-1);
+    expect(last?.source).toBe("/r/:path*");
+    expect(last?.headers).toEqual([{ key: "Referrer-Policy", value: "no-referrer" }]);
   });
 });

@@ -13,6 +13,7 @@ import { siteStatus } from "@/lib/sites";
 
 import { DeleteSite } from "./delete-site";
 import { ScheduleControl } from "./schedule-control";
+import { SharePanel } from "./share-panel";
 import { StatusBadge } from "./status-badge";
 import { VerificationPanel } from "./verification-panel";
 
@@ -136,6 +137,9 @@ export function SiteDetail({ id }: { readonly id: string }) {
       </Card>
       <Card title="Domain ownership">
         <VerificationPanel site={site} onVerified={update} />
+      </Card>
+      <Card title="Public report">
+        <SharePanel site={site} />
       </Card>
       <Card title="Settings">
         <ScheduleControl site={site} onChange={update} />

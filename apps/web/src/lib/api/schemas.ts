@@ -128,6 +128,43 @@ export const scanDetailSchema = scanSchema.extend({
   findings: z.array(findingSchema),
 });
 
+/** Body of `GET|PUT /sites/:id/share` and `POST /sites/:id/share/rotate`. */
+export const shareSchema = z
+  .object({
+    enabled: z.boolean(),
+    /** 32 random bytes, base64url; null while sharing is off. */
+    shareId: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{43}$/)
+      .nullable(),
+    sharedAt: isoDate.nullable(),
+    verified: z.boolean(),
+  })
+  .refine((s) => s.enabled === (s.shareId !== null), {
+    message: "enabled must match shareId",
+    path: ["enabled"],
+  });
+
+/**
+ * Body of `GET /public/reports/:shareId`: what anyone with the link sees. No
+ * ids, no site name, no raw engine report (apps/api/src/sharing/routes.ts).
+ */
+export const publicReportSchema = z.object({
+  url: z.url({ protocol: /^https?$/ }),
+  /** Null until the site has a successful scan. */
+  scan: z
+    .object({
+      grade: gradeSchema,
+      score: z.number().int().min(0).max(100),
+      finalUrl: z.url({ protocol: /^https?$/ }).nullable(),
+      engineVersion: z.string().nullable(),
+      createdAt: isoDate,
+      finishedAt: isoDate.nullable(),
+      findings: z.array(findingSchema),
+    })
+    .nullable(),
+});
+
 /** The one error shape every API failure uses (see apps/api/src/errors.ts). */
 export const errorBodySchema = z.object({
   error: z.object({
@@ -154,6 +191,8 @@ export type ScanFinding = z.infer<typeof findingSchema>;
 export type Scan = z.infer<typeof scanSchema>;
 export type ScanPage = z.infer<typeof scanPageSchema>;
 export type ScanDetail = z.infer<typeof scanDetailSchema>;
+export type Share = z.infer<typeof shareSchema>;
+export type PublicReport = z.infer<typeof publicReportSchema>;
 export type ErrorBody = z.infer<typeof errorBodySchema>;
 export type ErrorDetail = NonNullable<ErrorBody["error"]["details"]>[number];
 

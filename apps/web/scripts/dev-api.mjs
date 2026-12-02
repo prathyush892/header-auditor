@@ -19,11 +19,15 @@
 //   mixed.<anything>  alternates good / typical on each scan, so the grade
 //                     history chart and the compare page have changes to show
 //   anything else     a typical half-configured site
+//
+// Public share links (roadmap step 22) use an in-memory share store too:
+// verify a site, turn on "Share report", and open the link in a private window.
 import { buildReport, HeaderMap, reportToJson, runAll } from "@header-auditor/core";
 import {
   createVerifierFromConfig,
   MemoryAuthStore,
   MemoryScanStore,
+  MemoryShareStore,
   MemorySiteStore,
   start,
   verificationRecord,
@@ -169,4 +173,5 @@ await start({
   auth: { store: new MemoryAuthStore() },
   sites: { store: siteStore, verification: { verifier } },
   scans: { store: scanStore, queue: cannedQueue },
+  sharing: { store: new MemoryShareStore(siteStore, scanStore) },
 });
