@@ -10,3 +10,6 @@ overrides:
   # advisories: path traversal / file read via source maps, </style> XSS).
   # 8.5.x is API-compatible. Drop once Next.js ships a patched postcss.
   "postcss@<8.5.23": "8.5.34"
+  # GHSA-ghv9-86vm-4v8m (command injection on Windows), reached only through
+  # eslint (dev-only). 7.1.x is a compatible minor. Drop once eslint bumps it.
+  "cross-spawn@>=7.0.0 <7.1.0": "7.1.2"
