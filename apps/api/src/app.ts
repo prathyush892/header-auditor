@@ -13,6 +13,7 @@ import type { ApiConfig } from "./config.js";
 import { errorHandler, notFoundHandler } from "./errors.js";
 import { type HealthCheck, registerHealthRoutes } from "./health.js";
 import { registerScanRoutes, type ScansOptions } from "./scans/routes.js";
+import { registerShareRoutes, type SharingOptions } from "./sharing/routes.js";
 import { registerSiteRoutes, type SitesOptions } from "./sites/routes.js";
 import {
   generateRequestId,
@@ -32,6 +33,8 @@ export interface BuildAppOptions {
   readonly sites?: SitesOptions;
   /** Enables /sites/:id/scans routes. Requires `sites`. */
   readonly scans?: ScansOptions;
+  /** Enables share links (/sites/:id/share) and public reports/badges (/public/*). Requires `sites`. */
+  readonly sharing?: SharingOptions;
 }
 
 /**
@@ -52,6 +55,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   }
   if (options.scans !== undefined && options.sites === undefined) {
     throw new TypeError("buildApp: `scans` requires `sites` (scans belong to a site)");
+  }
+  if (options.sharing !== undefined && options.sites === undefined) {
+    throw new TypeError("buildApp: `sharing` requires `sites` (a share link belongs to a site)");
   }
   const app = Fastify({
     logger: loggerOptions(config, options.logger),
@@ -82,6 +88,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   if (options.auth !== undefined) await registerAuth(app, config, options.auth);
   if (options.sites !== undefined) registerSiteRoutes(app, config.sites, options.sites);
   if (options.scans !== undefined) registerScanRoutes(app, config.scans, options.scans);
+  if (options.sharing !== undefined) registerShareRoutes(app, config.sharing, options.sharing);
 
   registerHealthRoutes(app, {
     checks: options.healthChecks ?? [],

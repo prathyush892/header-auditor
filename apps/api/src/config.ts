@@ -204,6 +204,12 @@ const envSchema = z.object({
   SCANS_MAX_ACTIVE_PER_USER: integer(1, 100).default(5),
   // After this long, a scan still marked queued/running stops blocking new scans.
   SCANS_ACTIVE_WINDOW_MINUTES: integer(1, 1_440).default(15),
+  // Unauthenticated public report and badge requests per client IP per window.
+  PUBLIC_RATE_LIMIT_PER_IP: integer(1, 100_000).default(120),
+  PUBLIC_RATE_LIMIT_WINDOW_SECONDS: integer(1, 3_600).default(60),
+  // How long browsers and proxies may cache a badge. Turning sharing off takes
+  // up to this long to reach images already embedded elsewhere.
+  PUBLIC_BADGE_MAX_AGE_SECONDS: integer(0, 86_400).default(300),
 });
 
 type ParsedEnv = z.infer<typeof envSchema>;
@@ -243,6 +249,17 @@ export interface ApiConfig {
   readonly auth: AuthConfig;
   readonly sites: SitesConfig;
   readonly scans: ScansConfig;
+  readonly sharing: SharingConfig;
+}
+
+export interface SharingConfig {
+  readonly rateLimit: {
+    readonly windowMs: number;
+    /** Public report + badge requests per client IP per window. */
+    readonly perIp: number;
+  };
+  /** `Cache-Control: max-age` for a badge of a shared site. */
+  readonly badgeMaxAgeSeconds: number;
 }
 
 export interface ScansConfig {
@@ -351,6 +368,13 @@ export function loadConfig(env: Env = process.env): ApiConfig {
     scans: Object.freeze({
       maxActivePerUser: parsed.SCANS_MAX_ACTIVE_PER_USER,
       activeWindowMs: parsed.SCANS_ACTIVE_WINDOW_MINUTES * 60_000,
+    }),
+    sharing: Object.freeze({
+      rateLimit: Object.freeze({
+        windowMs: parsed.PUBLIC_RATE_LIMIT_WINDOW_SECONDS * 1_000,
+        perIp: parsed.PUBLIC_RATE_LIMIT_PER_IP,
+      }),
+      badgeMaxAgeSeconds: parsed.PUBLIC_BADGE_MAX_AGE_SECONDS,
     }),
   });
 }

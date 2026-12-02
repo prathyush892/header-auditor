@@ -51,7 +51,22 @@ describe("loadConfig", () => {
         },
       },
       scans: { maxActivePerUser: 5, activeWindowMs: 15 * 60_000 },
+      sharing: { rateLimit: { windowMs: 60_000, perIp: 120 }, badgeMaxAgeSeconds: 300 },
     });
+  });
+
+  it("reads the public share limits and badge cache lifetime", () => {
+    const config = loadConfig({
+      PUBLIC_RATE_LIMIT_PER_IP: "30",
+      PUBLIC_RATE_LIMIT_WINDOW_SECONDS: "10",
+      PUBLIC_BADGE_MAX_AGE_SECONDS: "0",
+    });
+    expect(config.sharing).toEqual({
+      rateLimit: { windowMs: 10_000, perIp: 30 },
+      badgeMaxAgeSeconds: 0,
+    });
+    expect(() => loadConfig({ PUBLIC_RATE_LIMIT_PER_IP: "0" })).toThrow(ConfigError);
+    expect(() => loadConfig({ PUBLIC_BADGE_MAX_AGE_SECONDS: "86401" })).toThrow(ConfigError);
   });
 
   it("parses every supported variable", () => {
@@ -107,7 +122,7 @@ describe("loadConfig", () => {
     ).not.toThrow();
   });
 
-  it("only declares API/AUTH/SITES/SCANS keys plus NODE_ENV and LOG_LEVEL", () => {
+  it("only declares API/AUTH/SITES/SCANS/PUBLIC keys plus NODE_ENV and LOG_LEVEL", () => {
     expect([...CONFIG_KEYS].sort()).toEqual(
       [
         "API_ALLOWED_ORIGINS",
@@ -126,6 +141,9 @@ describe("loadConfig", () => {
         "AUTH_SESSION_TTL_HOURS",
         "LOG_LEVEL",
         "NODE_ENV",
+        "PUBLIC_BADGE_MAX_AGE_SECONDS",
+        "PUBLIC_RATE_LIMIT_PER_IP",
+        "PUBLIC_RATE_LIMIT_WINDOW_SECONDS",
         "SCANS_ACTIVE_WINDOW_MINUTES",
         "SCANS_MAX_ACTIVE_PER_USER",
         "SITES_ALLOW_PRIVATE_TARGETS",

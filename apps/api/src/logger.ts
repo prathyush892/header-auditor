@@ -56,8 +56,24 @@ interface SerializableRequest {
   readonly ip?: string;
 }
 
+/**
+ * Public share links are capability URLs: the id in the path is the secret.
+ * Logs are read by more people and systems than the database is, so the id
+ * is masked there, like a password would be.
+ */
+const SHARE_PATH = /^(\/public\/(?:reports|badges)\/)[^/]+/;
+export const REDACTED_SHARE_ID = "[share-id]";
+
+export function redactSharePath(path: string): string {
+  return path.replace(SHARE_PATH, `$1${REDACTED_SHARE_ID}`);
+}
+
 export function serializeRequest(request: SerializableRequest): Record<string, string | undefined> {
-  return { method: request.method, url: stripQuery(request.url), remoteAddress: request.ip };
+  return {
+    method: request.method,
+    url: redactSharePath(stripQuery(request.url)),
+    remoteAddress: request.ip,
+  };
 }
 
 export interface LoggerOverrides {

@@ -5,6 +5,7 @@
 export * from "./auth/index.js";
 export * from "./scans/index.js";
 export * from "./schedules/index.js";
+export * from "./sharing/index.js";
 export * from "./sites/index.js";
 export * from "./verification/index.js";
 export { BASELINE_HEADERS, buildApp, type BuildAppOptions } from "./app.js";
@@ -23,6 +24,7 @@ export {
   normalizeDnsServer,
   normalizeOrigin,
   type ScansConfig,
+  type SharingConfig,
   type SitesConfig,
   type VerificationConfig,
 } from "./config.js";
@@ -52,6 +54,8 @@ export {
   loggerOptions,
   REDACT_PATHS,
   REDACTED,
+  REDACTED_SHARE_ID,
+  redactSharePath,
   REQUEST_ID_HEADER,
   serializeRequest,
   stripQuery,
