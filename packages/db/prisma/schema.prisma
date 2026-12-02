@@ -133,6 +133,11 @@ model Site {
   nextScanAt        DateTime?    @map("next_scan_at") @db.Timestamptz(3)
   /// Hosts treated as first-party by the SRI check (CDNs the owner controls).
   firstPartyHosts   String[]     @default([]) @map("first_party_hosts")
+  /// Public report link token (roadmap step 22): 32 random bytes, base64url.
+  /// Null while sharing is off. Only a verified site can be shared (CHECK).
+  shareId           String?      @unique @map("share_id") @db.VarChar(43)
+  /// When the current share link was created. Null exactly when shareId is.
+  sharedAt          DateTime?    @map("shared_at") @db.Timestamptz(3)
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 

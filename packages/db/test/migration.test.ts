@@ -367,7 +367,9 @@ describe("scan queue migration", () => {
 
   it("comes after the sessions migration", async () => {
     const names = await migrationNames();
-    expect(names.at(-2)).toBe("20261124000000_scan_queue");
+    expect(names.indexOf("20261124000000_scan_queue")).toBe(
+      names.indexOf("20261122000000_sessions") + 1,
+    );
   });
 
   it("declares the one-active-scan-per-site partial unique index", async () => {
@@ -411,6 +413,8 @@ describe("scan queue migration", () => {
   });
 });
 
+const SCHEDULED = "20261125000000_scheduled_scans";
+
 describe("scheduled scans migration", () => {
   let owner: string;
   beforeAll(async () => {
@@ -429,9 +433,9 @@ describe("scheduled scans migration", () => {
     ]);
   }
 
-  it("is the latest migration, after the scan queue", async () => {
+  it("comes right after the scan queue", async () => {
     const names = await migrationNames();
-    expect(names.at(-1)).toBe("20261125000000_scheduled_scans");
+    expect(names.indexOf(SCHEDULED)).toBe(names.indexOf("20261124000000_scan_queue") + 1);
   });
 
   it("indexes sites by next_scan_at for the scheduler", async () => {
@@ -460,7 +464,7 @@ describe("scheduled scans migration", () => {
     const fresh = await PGlite.create();
     try {
       const names = await migrationNames();
-      for (const name of names.slice(0, -1)) {
+      for (const name of names.slice(0, names.indexOf(SCHEDULED))) {
         await fresh.exec(await readMigration(name));
       }
       const { rows: users } = await fresh.query<{ id: string }>(
@@ -473,7 +477,7 @@ describe("scheduled scans migration", () => {
                 (gen_random_uuid(), $1, 'Off', 'https://off.example.test', $3, 'NONE', now())`,
         [firstRow(users).id, "b".repeat(64), "c".repeat(64)],
       );
-      await fresh.exec(await readMigration(names.at(-1) ?? ""));
+      await fresh.exec(await readMigration(SCHEDULED));
       const { rows } = await fresh.query<{ schedule: string; due: boolean }>(
         `SELECT schedule, next_scan_at IS NOT NULL AS due FROM sites ORDER BY schedule`,
       );
@@ -484,5 +488,92 @@ describe("scheduled scans migration", () => {
     } finally {
       await fresh.close();
     }
+  });
+});
+
+describe("public share migration", () => {
+  const SHARE = "20261201000000_public_share";
+  const SHARE_ID = "AbcdefghijklmnopqrstuvwxyzABCDEFGHIJ-_01234";
+  let owner: string;
+  beforeAll(async () => {
+    owner = await insertUser();
+  });
+
+  async function verifiedSite(url: string): Promise<string> {
+    const id = await insertSite(owner, url);
+    await db.query(`UPDATE sites SET verified_at = now() WHERE id = $1`, [id]);
+    return id;
+  }
+
+  async function share(siteId: string, shareId: string | null, at: Date | null): Promise<void> {
+    await db.query(`UPDATE sites SET share_id = $2, shared_at = $3 WHERE id = $1`, [
+      siteId,
+      shareId,
+      at,
+    ]);
+  }
+
+  it("is the latest migration, after scheduled scans", async () => {
+    const names = await migrationNames();
+    expect(names.at(-1)).toBe(SHARE);
+    expect(names.indexOf(SHARE)).toBe(names.indexOf(SCHEDULED) + 1);
+  });
+
+  it("leaves existing sites unshared", async () => {
+    const site = await insertSite(owner, "https://share-default.example.test");
+    const { rows } = await db.query<{ share_id: string | null; shared_at: Date | null }>(
+      `SELECT share_id, shared_at FROM sites WHERE id = $1`,
+      [site],
+    );
+    expect(firstRow(rows)).toEqual({ share_id: null, shared_at: null });
+  });
+
+  it("accepts a 43-character base64url id on a verified site, and turning it off", async () => {
+    expect(SHARE_ID).toHaveLength(43);
+    const site = await verifiedSite("https://share-ok.example.test");
+    await share(site, SHARE_ID, new Date());
+    await share(site, null, null);
+  });
+
+  it("rejects ids that are short, long, padded or outside base64url", async () => {
+    const site = await verifiedSite("https://share-format.example.test");
+    const at = new Date();
+    for (const bad of [
+      SHARE_ID.slice(1),
+      `${SHARE_ID.slice(1)}=`,
+      `${SHARE_ID.slice(1)}+`,
+      `${SHARE_ID.slice(1)}/`,
+      `${SHARE_ID.slice(1)} `,
+      "",
+    ]) {
+      await expect(share(site, bad, at)).rejects.toThrow("sites_share_id_format_check");
+    }
+    // 44 characters doesn't even fit the column.
+    await expect(share(site, `${SHARE_ID}a`, at)).rejects.toThrow();
+  });
+
+  it("requires shared_at exactly when share_id is set", async () => {
+    const site = await verifiedSite("https://share-time.example.test");
+    await expect(share(site, SHARE_ID.replace("A", "B"), null)).rejects.toThrow(
+      "sites_shared_at_matches_share_id_check",
+    );
+    await expect(share(site, null, new Date())).rejects.toThrow(
+      "sites_shared_at_matches_share_id_check",
+    );
+  });
+
+  it("refuses to share a site that is not verified", async () => {
+    const site = await insertSite(owner, "https://share-unverified.example.test");
+    await expect(share(site, SHARE_ID.replace("A", "C"), new Date())).rejects.toThrow(
+      "sites_share_requires_verification_check",
+    );
+  });
+
+  it("keeps share ids unique across all sites", async () => {
+    const id = SHARE_ID.replace("A", "D");
+    const a = await verifiedSite("https://share-unique-a.example.test");
+    const b = await verifiedSite("https://share-unique-b.example.test");
+    await share(a, id, new Date());
+    await expect(share(b, id, new Date())).rejects.toThrow("sites_share_id_key");
   });
 });
