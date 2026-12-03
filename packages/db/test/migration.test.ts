@@ -10,6 +10,7 @@ import { PGlite } from "@electric-sql/pglite";
 
 import {
   AlertChannel,
+  AlertDeliveryStatus,
   AlertKind,
   FindingCategory,
   FindingStatus,
@@ -83,12 +84,13 @@ describe("migration files", () => {
     expect(names[0]).toMatch(/_init$/);
   });
 
-  it("creates the six tables", async () => {
+  it("creates the seven tables", async () => {
     const { rows } = await db.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
     );
     expect(rows.map((r) => r.table_name)).toEqual([
+      "alert_deliveries",
       "alert_rules",
       "findings",
       "scans",
@@ -114,6 +116,7 @@ describe("migration files", () => {
       ScanSchedule: Object.values(ScanSchedule),
       AlertKind: Object.values(AlertKind),
       AlertChannel: Object.values(AlertChannel),
+      AlertDeliveryStatus: Object.values(AlertDeliveryStatus),
     });
   });
 
@@ -129,6 +132,8 @@ describe("migration files", () => {
       `SELECT conname, confdeltype FROM pg_constraint WHERE contype = 'f' ORDER BY conname`,
     );
     expect(rows).toEqual([
+      { conname: "alert_deliveries_rule_id_fkey", confdeltype: "c" },
+      { conname: "alert_deliveries_scan_id_fkey", confdeltype: "c" },
       { conname: "alert_rules_site_id_fkey", confdeltype: "c" },
       { conname: "findings_scan_id_fkey", confdeltype: "c" },
       { conname: "scans_site_id_fkey", confdeltype: "c" },
@@ -337,9 +342,9 @@ describe("cascading deletes", () => {
       [scan],
     );
     await db.query(
-      `INSERT INTO alert_rules (id, site_id, kind, channel, target, updated_at)
-       VALUES (gen_random_uuid(), $1, 'GRADE_DROP', 'WEBHOOK', 'https://hooks.example.test/x', now())`,
-      [site],
+      `INSERT INTO alert_rules (id, site_id, kind, channel, target, webhook_secret, updated_at)
+       VALUES (gen_random_uuid(), $1, 'GRADE_DROP', 'WEBHOOK', 'https://hooks.example.test/x', $2, now())`,
+      [site, "s".repeat(43)],
     );
 
     const before = {
@@ -513,9 +518,9 @@ describe("public share migration", () => {
     ]);
   }
 
-  it("is the latest migration, after scheduled scans", async () => {
+  it("comes right after scheduled scans", async () => {
     const names = await migrationNames();
-    expect(names.at(-1)).toBe(SHARE);
+    expect(names).toContain(SHARE);
     expect(names.indexOf(SHARE)).toBe(names.indexOf(SCHEDULED) + 1);
   });
 
@@ -575,5 +580,173 @@ describe("public share migration", () => {
     const b = await verifiedSite("https://share-unique-b.example.test");
     await share(a, id, new Date());
     await expect(share(b, id, new Date())).rejects.toThrow("sites_share_id_key");
+  });
+});
+
+describe("alert deliveries migration", () => {
+  const ALERTS = "20261202000000_alert_deliveries";
+  const SECRET = "AbcdefghijklmnopqrstuvwxyzABCDEFGHIJ-_01234";
+  let site: string;
+  let scan: string;
+  beforeAll(async () => {
+    site = await insertSite(await insertUser(), "https://alerts.example.test");
+    scan = await insertScan(site);
+  });
+
+  async function insertRule(
+    channel: "EMAIL" | "WEBHOOK",
+    target: string,
+    secret: string | null,
+  ): Promise<string> {
+    const { rows } = await db.query<{ id: string }>(
+      `INSERT INTO alert_rules (id, site_id, kind, channel, target, webhook_secret, updated_at)
+       VALUES (gen_random_uuid(), $1, 'GRADE_DROP', $2, $3, $4, now()) RETURNING id`,
+      [site, channel, target, secret],
+    );
+    return firstRow(rows).id;
+  }
+
+  async function insertDelivery(
+    ruleId: string,
+    columns: Record<string, unknown> = {},
+  ): Promise<string> {
+    const values = { dedupe_key: `k${String(++counter)}`, ...columns };
+    const names = Object.keys(values);
+    const placeholders = names.map((_, i) => `$${String(i + 3)}`);
+    const { rows } = await db.query<{ id: string }>(
+      `INSERT INTO alert_deliveries (id, rule_id, scan_id, updated_at, ${names.map((n) => `"${n}"`).join(", ")})
+       VALUES (gen_random_uuid(), $1, $2, now(), ${placeholders.join(", ")}) RETURNING id`,
+      [ruleId, scan, ...Object.values(values)],
+    );
+    return firstRow(rows).id;
+  }
+
+  it("is the latest migration, after public share", async () => {
+    const names = await migrationNames();
+    expect(names.at(-1)).toBe(ALERTS);
+    expect(names.indexOf(ALERTS)).toBe(names.indexOf("20261201000000_public_share") + 1);
+  });
+
+  it("requires a 43-character secret on webhook rules and none on email rules", async () => {
+    const check = "alert_rules_webhook_secret_check";
+    await expect(insertRule("WEBHOOK", "https://hooks.example.test/a", null)).rejects.toThrow(
+      check,
+    );
+    await expect(
+      insertRule("WEBHOOK", "https://hooks.example.test/b", SECRET.slice(1)),
+    ).rejects.toThrow(check);
+    await expect(
+      insertRule("WEBHOOK", "https://hooks.example.test/c", `${SECRET.slice(1)}=`),
+    ).rejects.toThrow(check);
+    await expect(insertRule("EMAIL", "owner@example.test", SECRET)).rejects.toThrow(check);
+    await expect(
+      insertRule("WEBHOOK", "https://hooks.example.test/ok", SECRET),
+    ).resolves.toBeTypeOf("string");
+  });
+
+  it("allows only https webhooks and lower-case email targets", async () => {
+    const check = "alert_rules_target_format_check";
+    await expect(insertRule("WEBHOOK", "http://hooks.example.test/x", SECRET)).rejects.toThrow(
+      check,
+    );
+    await expect(insertRule("WEBHOOK", "https://hooks.example.test/a b", SECRET)).rejects.toThrow(
+      check,
+    );
+    await expect(insertRule("EMAIL", "Owner@example.test", null)).rejects.toThrow(check);
+    await expect(insertRule("EMAIL", "not-an-address", null)).rejects.toThrow(check);
+    await expect(insertRule("EMAIL", "lower@example.test", null)).resolves.toBeTypeOf("string");
+  });
+
+  it("backfills a secret for a webhook rule written before the migration", async () => {
+    const fresh = await PGlite.create();
+    try {
+      const names = await migrationNames();
+      for (const name of names.slice(0, -1)) await fresh.exec(await readMigration(name));
+      const { rows: users } = await fresh.query<{ id: string }>(
+        `INSERT INTO users (id, email, password_hash, updated_at)
+         VALUES (gen_random_uuid(), 'old@example.test', 'x', now()) RETURNING id`,
+      );
+      const { rows: sites } = await fresh.query<{ id: string }>(
+        `INSERT INTO sites (id, owner_id, name, url, verification_token, updated_at)
+         VALUES (gen_random_uuid(), $1, 'Old', 'https://old.example.test', $2, now()) RETURNING id`,
+        [firstRow(users).id, TOKEN],
+      );
+      await fresh.query(
+        `INSERT INTO alert_rules (id, site_id, kind, channel, target, updated_at) VALUES
+         (gen_random_uuid(), $1, 'GRADE_DROP', 'WEBHOOK', 'https://hooks.example.test/old', now()),
+         (gen_random_uuid(), $1, 'GRADE_DROP', 'EMAIL', 'Old@Example.test', now())`,
+        [firstRow(sites).id],
+      );
+      await fresh.exec(await readMigration(ALERTS));
+      const { rows } = await fresh.query<{ channel: string; target: string; secret: string }>(
+        `SELECT channel, target, webhook_secret AS secret FROM alert_rules ORDER BY channel`,
+      );
+      expect(rows[0]).toEqual({ channel: "EMAIL", target: "old@example.test", secret: null });
+      expect(rows[1]?.secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    } finally {
+      await fresh.close();
+    }
+  });
+
+  it("keeps one delivery per rule and dedupe key", async () => {
+    const rule = await insertRule("EMAIL", "dedupe@example.test", null);
+    await insertDelivery(rule, { dedupe_key: "grade-drop:1" });
+    await expect(insertDelivery(rule, { dedupe_key: "grade-drop:1" })).rejects.toThrow(
+      "alert_deliveries_rule_id_dedupe_key_key",
+    );
+    await expect(insertDelivery(rule, { dedupe_key: "" })).rejects.toThrow(
+      "alert_deliveries_dedupe_key_check",
+    );
+  });
+
+  it("ties sent_at to SENT and requires a reason on FAILED", async () => {
+    const rule = await insertRule("EMAIL", "states@example.test", null);
+    const now = new Date();
+    await expect(insertDelivery(rule, { status: "SENT" })).rejects.toThrow(
+      "alert_deliveries_sent_at_check",
+    );
+    await expect(insertDelivery(rule, { status: "PENDING", sent_at: now })).rejects.toThrow(
+      "alert_deliveries_sent_at_check",
+    );
+    await expect(
+      insertDelivery(rule, { status: "SENT", sent_at: now, error: "x" }),
+    ).rejects.toThrow("alert_deliveries_sent_at_check");
+    await expect(insertDelivery(rule, { status: "FAILED" })).rejects.toThrow(
+      "alert_deliveries_failed_error_check",
+    );
+    await expect(insertDelivery(rule, { attempts: 0 })).rejects.toThrow(
+      "alert_deliveries_attempts_check",
+    );
+    await expect(insertDelivery(rule, { status: "SENT", sent_at: now })).resolves.toBeTypeOf(
+      "string",
+    );
+    await expect(
+      insertDelivery(rule, { status: "FAILED", error: "Webhook returned HTTP 500." }),
+    ).resolves.toBeTypeOf("string");
+  });
+
+  it("deleting a rule or its scan removes the deliveries", async () => {
+    const rule = await insertRule("EMAIL", "cascade@example.test", null);
+    const id = await insertDelivery(rule);
+    await db.query(`DELETE FROM alert_rules WHERE id = $1`, [rule]);
+    const { rows } = await db.query(`SELECT 1 FROM alert_deliveries WHERE id = $1`, [id]);
+    expect(rows).toHaveLength(0);
+
+    const otherScan = await insertScan(site, {
+      status: "FAILED",
+      error: "x",
+      finished_at: new Date(),
+    });
+    const rule2 = await insertRule("EMAIL", "cascade2@example.test", null);
+    const { rows: inserted } = await db.query<{ id: string }>(
+      `INSERT INTO alert_deliveries (id, rule_id, scan_id, dedupe_key, updated_at)
+       VALUES (gen_random_uuid(), $1, $2, 'x', now()) RETURNING id`,
+      [rule2, otherScan],
+    );
+    await db.query(`DELETE FROM scans WHERE id = $1`, [otherScan]);
+    const { rows: left } = await db.query(`SELECT 1 FROM alert_deliveries WHERE id = $1`, [
+      firstRow(inserted).id,
+    ]);
+    expect(left).toHaveLength(0);
   });
 });

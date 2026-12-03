@@ -1,6 +1,7 @@
 // header-auditor data model.
 //
-// Ownership chain: User -> Site -> Scan -> Finding, and Site -> AlertRule.
+// Ownership chain: User -> Site -> Scan -> Finding, and Site -> AlertRule ->
+// AlertDelivery (which also points at the Scan that triggered it).
 // Every child row cascades on delete so removing a user or a site never
 // leaves orphaned scan data behind, and every query the API makes can be
 // scoped by walking up to `Site.ownerId`.
@@ -74,6 +75,13 @@ enum AlertKind {
 enum AlertChannel {
   EMAIL
   WEBHOOK
+}
+
+enum AlertDeliveryStatus {
+  /// Claimed by a worker; the send is in progress (or the worker died mid-send).
+  PENDING
+  SENT
+  FAILED
 }
 
 model User {
@@ -175,8 +183,9 @@ model Scan {
   startedAt     DateTime?   @map("started_at") @db.Timestamptz(3)
   finishedAt    DateTime?   @map("finished_at") @db.Timestamptz(3)
 
-  site     Site      @relation(fields: [siteId], references: [id], onDelete: Cascade)
-  findings Finding[]
+  site            Site            @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  findings        Finding[]
+  alertDeliveries AlertDelivery[]
 
   /// Scan history page: newest first per site, cursor-paginated.
   @@index([siteId, createdAt(sort: Desc)])
@@ -213,8 +222,11 @@ model AlertRule {
   siteId          String       @map("site_id") @db.Uuid
   kind            AlertKind
   channel         AlertChannel
-  /// Email address or https webhook URL, depending on `channel`.
+  /// Email address (the owner's own, lower-case) or https webhook URL, depending on `channel`.
   target          String       @db.VarChar(2048)
+  /// HMAC-SHA256 key for signing webhook payloads: 32 random bytes, base64url.
+  /// Set exactly when channel = WEBHOOK (CHECK constraint).
+  webhookSecret   String?      @map("webhook_secret") @db.VarChar(43)
   /// Required for CERT_EXPIRY (1-365), must be null otherwise.
   certExpiryDays  Int?         @map("cert_expiry_days") @db.SmallInt
   enabled         Boolean      @default(true)
@@ -222,9 +234,38 @@ model AlertRule {
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  site       Site            @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  deliveries AlertDelivery[]
 
   @@unique([siteId, kind, channel, target])
   @@index([siteId])
   @@map("alert_rules")
+}
+
+/// One alert sent (or attempted) for one rule. The unique (ruleId, dedupeKey)
+/// pair is the idempotency key: a grade drop is keyed by its scan, a
+/// certificate warning by the certificate's expiry, so a retried job or a
+/// daily re-scan of the same certificate never sends the same alert twice.
+model AlertDelivery {
+  id        String              @id @default(uuid()) @db.Uuid
+  ruleId    String              @map("rule_id") @db.Uuid
+  /// The scan that triggered it.
+  scanId    String              @map("scan_id") @db.Uuid
+  dedupeKey String              @map("dedupe_key") @db.VarChar(100)
+  status    AlertDeliveryStatus @default(PENDING)
+  attempts  Int                 @default(1) @db.SmallInt
+  /// Short, fixed reason for a failed send; never a response body.
+  error     String?             @db.VarChar(500)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sentAt    DateTime?           @map("sent_at") @db.Timestamptz(3)
+
+  rule AlertRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  scan Scan      @relation(fields: [scanId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleId, dedupeKey])
+  /// Latest delivery per rule, for the dashboard.
+  @@index([ruleId, createdAt(sort: Desc)])
+  @@index([scanId])
+  @@map("alert_deliveries")
 }
