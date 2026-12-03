@@ -80,7 +80,7 @@ function unbracket(host: string): string {
  * Checks a hostname that `URL` has already lower-cased and punycoded. Returns
  * a reason string when it isn't acceptable.
  */
-function hostProblem(host: string, options: SiteUrlOptions): string | undefined {
+export function hostProblem(host: string, options: SiteUrlOptions): string | undefined {
   const allowPrivate = options.allowPrivateTargets === true;
   if (isIP(unbracket(host)) !== 0) {
     return allowPrivate ? undefined : "must use a domain name, not an IP address";

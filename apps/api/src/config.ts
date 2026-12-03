@@ -210,6 +210,8 @@ const envSchema = z.object({
   // How long browsers and proxies may cache a badge. Turning sharing off takes
   // up to this long to reach images already embedded elsewhere.
   PUBLIC_BADGE_MAX_AGE_SECONDS: integer(0, 86_400).default(300),
+  // Alert rules (email/webhook) one site may have.
+  ALERTS_MAX_RULES_PER_SITE: integer(1, 50).default(10),
 });
 
 type ParsedEnv = z.infer<typeof envSchema>;
@@ -250,6 +252,13 @@ export interface ApiConfig {
   readonly sites: SitesConfig;
   readonly scans: ScansConfig;
   readonly sharing: SharingConfig;
+  readonly alerts: AlertsConfig;
+}
+
+export interface AlertsConfig {
+  readonly maxRulesPerSite: number;
+  /** Same switch as sites: accept localhost/IP webhook hosts in dev and e2e only. */
+  readonly allowPrivateTargets: boolean;
 }
 
 export interface SharingConfig {
@@ -375,6 +384,10 @@ export function loadConfig(env: Env = process.env): ApiConfig {
         perIp: parsed.PUBLIC_RATE_LIMIT_PER_IP,
       }),
       badgeMaxAgeSeconds: parsed.PUBLIC_BADGE_MAX_AGE_SECONDS,
+    }),
+    alerts: Object.freeze({
+      maxRulesPerSite: parsed.ALERTS_MAX_RULES_PER_SITE,
+      allowPrivateTargets: parsed.SITES_ALLOW_PRIVATE_TARGETS,
     }),
   });
 }

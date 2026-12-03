@@ -2,6 +2,7 @@
  * @header-auditor/api: Fastify REST API with session auth and owner-scoped
  * sites, and the producer side of the scan queue.
  */
+export * from "./alerts/index.js";
 export * from "./auth/index.js";
 export * from "./scans/index.js";
 export * from "./schedules/index.js";
@@ -10,6 +11,7 @@ export * from "./sites/index.js";
 export * from "./verification/index.js";
 export { BASELINE_HEADERS, buildApp, type BuildAppOptions } from "./app.js";
 export {
+  type AlertsConfig,
   type ApiConfig,
   type AuthConfig,
   CONFIG_KEYS,

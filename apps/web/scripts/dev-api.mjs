@@ -22,9 +22,13 @@
 //
 // Public share links (roadmap step 22) use an in-memory share store too:
 // verify a site, turn on "Share report", and open the link in a private window.
+//
+// Alert rules (roadmap step 23) are kept in memory: /sites/:id/alerts works,
+// but dev-api has no worker, so nothing is ever delivered.
 import { buildReport, HeaderMap, reportToJson, runAll } from "@header-auditor/core";
 import {
   createVerifierFromConfig,
+  MemoryAlertStore,
   MemoryAuthStore,
   MemoryScanStore,
   MemoryShareStore,
@@ -174,4 +178,5 @@ await start({
   sites: { store: siteStore, verification: { verifier } },
   scans: { store: scanStore, queue: cannedQueue },
   sharing: { store: new MemoryShareStore(siteStore, scanStore) },
+  alerts: { store: new MemoryAlertStore(siteStore) },
 });

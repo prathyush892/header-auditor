@@ -52,6 +52,7 @@ describe("loadConfig", () => {
       },
       scans: { maxActivePerUser: 5, activeWindowMs: 15 * 60_000 },
       sharing: { rateLimit: { windowMs: 60_000, perIp: 120 }, badgeMaxAgeSeconds: 300 },
+      alerts: { maxRulesPerSite: 10, allowPrivateTargets: false },
     });
   });
 
@@ -67,6 +68,15 @@ describe("loadConfig", () => {
     });
     expect(() => loadConfig({ PUBLIC_RATE_LIMIT_PER_IP: "0" })).toThrow(ConfigError);
     expect(() => loadConfig({ PUBLIC_BADGE_MAX_AGE_SECONDS: "86401" })).toThrow(ConfigError);
+  });
+
+  it("reads the alert-rule limit and shares the private-target switch with sites", () => {
+    expect(loadConfig({}).alerts).toEqual({ maxRulesPerSite: 10, allowPrivateTargets: false });
+    expect(
+      loadConfig({ ALERTS_MAX_RULES_PER_SITE: "3", SITES_ALLOW_PRIVATE_TARGETS: "true" }).alerts,
+    ).toEqual({ maxRulesPerSite: 3, allowPrivateTargets: true });
+    expect(() => loadConfig({ ALERTS_MAX_RULES_PER_SITE: "0" })).toThrow(ConfigError);
+    expect(() => loadConfig({ ALERTS_MAX_RULES_PER_SITE: "51" })).toThrow(ConfigError);
   });
 
   it("parses every supported variable", () => {
@@ -139,6 +149,7 @@ describe("loadConfig", () => {
         "AUTH_RATE_LIMIT_WINDOW_SECONDS",
         "AUTH_SESSION_IDLE_MINUTES",
         "AUTH_SESSION_TTL_HOURS",
+        "ALERTS_MAX_RULES_PER_SITE",
         "LOG_LEVEL",
         "NODE_ENV",
         "PUBLIC_BADGE_MAX_AGE_SECONDS",
