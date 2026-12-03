@@ -100,8 +100,12 @@ export class MemoryAlertStore implements AlertStore {
 
   async listRules(ownerId: string, siteId: string): Promise<AlertRuleRecord[] | null> {
     if ((await this.sites.findSite(ownerId, siteId)) === null) return null;
+    // Two rules created in the same millisecond tie on createdAt. Their ids are
+    // random UUIDs, so breaking the tie by id would order them at random.
+    // Array#sort is stable and the Map keeps insertion order, so ties stay in
+    // creation order, which is what "oldest first" means.
     return this.ofSite(siteId)
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
       .map((rule) => this.withDelivery(rule));
   }
 
