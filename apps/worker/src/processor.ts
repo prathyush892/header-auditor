@@ -12,6 +12,8 @@
  */
 import { parseScanJobData } from "@header-auditor/queue";
 
+import type { AlertDispatcher } from "./alerts/dispatcher.js";
+import type { CertificateFacts } from "./alerts/evaluate.js";
 import {
   engineFindingRows,
   type EngineOptions,
@@ -39,6 +41,20 @@ export interface ProcessorDeps {
   readonly now?: () => Date;
   /** Swapped in tests; defaults to the real engine. */
   readonly run?: RunEngine;
+  /** Runs after a scan is saved as SUCCEEDED (roadmap step 23). Omit to disable alerts. */
+  readonly alerts?: AlertDispatcher;
+}
+
+/** The leaf certificate's facts, when the TLS check ran and saw one. */
+export function certificateFacts(result: EngineResult): CertificateFacts | null {
+  if (result.tls.status !== "ok") return null;
+  const certificate = result.tls.report.snapshot.certificate;
+  if (certificate === undefined) return null;
+  return {
+    validTo: certificate.validTo,
+    subjectCommonName: certificate.subjectCommonName,
+    issuer: certificate.issuerOrganization ?? certificate.issuerCommonName,
+  };
 }
 
 export type ProcessOutcome =
@@ -97,7 +113,27 @@ export function createScanProcessor(deps: ProcessorDeps) {
       return "lease_lost";
     }
     deps.logger.info({ scanId, grade: result.grade, score: result.score }, "scan finished");
+    await dispatchAlerts(scanId, result);
     return "succeeded";
+  }
+
+  /**
+   * The scan is already saved, so an alert problem must not turn into a job
+   * failure (a retry would find the scan finished and skip it anyway).
+   */
+  async function dispatchAlerts(scanId: string, result: EngineResult): Promise<void> {
+    if (deps.alerts === undefined) return;
+    try {
+      await deps.alerts({
+        scanId,
+        grade: result.grade,
+        score: result.score,
+        finishedAt: now(),
+        certificate: certificateFacts(result),
+      });
+    } catch (error) {
+      deps.logger.error({ scanId, err: error }, "alert dispatch failed");
+    }
   }
 
   return async function processScan(data: unknown, signal?: AbortSignal): Promise<ProcessOutcome> {

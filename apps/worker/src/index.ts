@@ -2,7 +2,9 @@
  * @header-auditor/worker: consumes the scan queue, runs @header-auditor/core
  * and stores results in Postgres. `main.ts` is the process entry point.
  */
+export * from "./alerts/index.js";
 export {
+  type AlertsConfig,
   type Env,
   LOG_LEVELS,
   loadWorkerConfig,
@@ -30,6 +32,7 @@ export {
   type PrismaWorkerTransaction,
 } from "./prisma-store.js";
 export {
+  certificateFacts,
   createScanProcessor,
   type ProcessOutcome,
   type ProcessorDeps,

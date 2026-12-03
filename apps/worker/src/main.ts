@@ -8,6 +8,9 @@ import { pathToFileURL } from "node:url";
 import { createPrismaClient } from "@header-auditor/db";
 import { redactRedisUrl, redisConnectionOptions } from "@header-auditor/queue";
 
+import { createAlertDispatcher } from "./alerts/dispatcher.js";
+import { createSmtpSender } from "./alerts/email.js";
+import { createPrismaWorkerAlertStore } from "./alerts/prisma-store.js";
 import { type Env, loadWorkerConfig, WorkerConfigError } from "./config.js";
 import { createLogger } from "./logger.js";
 import { createPrismaWorkerStore } from "./prisma-store.js";
@@ -26,6 +29,17 @@ export async function main(env: Env = process.env): Promise<RunningWorker> {
     maxConnections: config.concurrency + 2,
   });
   await prisma.$connect();
+  const { smtp } = config.alerts;
+  const email =
+    smtp === undefined
+      ? undefined
+      : createSmtpSender({ url: smtp.url, from: smtp.from, timeoutMs: config.alerts.timeoutMs });
+  const alerts = createAlertDispatcher({
+    store: createPrismaWorkerAlertStore(prisma),
+    logger,
+    webhook: { timeoutMs: config.alerts.timeoutMs, allowPrivate: config.allowPrivateTargets },
+    ...(email === undefined ? {} : { email }),
+  });
   const worker = startScanWorker({
     connection: redisConnectionOptions(config.redisUrl, "consumer"),
     prefix: config.queuePrefix,
@@ -34,6 +48,7 @@ export async function main(env: Env = process.env): Promise<RunningWorker> {
     store: createPrismaWorkerStore(prisma),
     logger,
     engine: { timeoutMs: config.scanTimeoutMs, allowPrivate: config.allowPrivateTargets },
+    alerts,
   });
   await worker.waitUntilReady();
   logger.info(
@@ -41,6 +56,7 @@ export async function main(env: Env = process.env): Promise<RunningWorker> {
       redis: redactRedisUrl(config.redisUrl),
       concurrency: config.concurrency,
       allowPrivateTargets: config.allowPrivateTargets,
+      emailAlerts: email !== undefined,
     },
     "worker ready",
   );
@@ -57,6 +73,7 @@ export async function main(env: Env = process.env): Promise<RunningWorker> {
         timer.unref();
         try {
           await worker.close();
+          email?.close();
           await prisma.$disconnect();
         } finally {
           clearTimeout(timer);

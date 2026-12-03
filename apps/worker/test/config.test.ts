@@ -32,7 +32,53 @@ describe("loadWorkerConfig", () => {
       staleAfterMs: 300_000,
       shutdownTimeoutMs: 60_000,
       allowPrivateTargets: false,
+      alerts: { timeoutMs: 10_000, smtp: undefined },
     });
+  });
+
+  it("enables email alerts only when both SMTP settings are set", () => {
+    const smtp = { ALERT_SMTP_URL: "smtps://alerts:pw@smtp.example.com:465" };
+    expect(
+      loadWorkerConfig({
+        ...BASE,
+        ...smtp,
+        ALERT_EMAIL_FROM: "Header Auditor <alerts@example.com>",
+      }).alerts,
+    ).toEqual({
+      timeoutMs: 10_000,
+      smtp: { url: smtp.ALERT_SMTP_URL, from: "Header Auditor <alerts@example.com>" },
+    });
+    expect(problems(smtp)).toEqual([
+      "ALERT_SMTP_URL: set together with ALERT_EMAIL_FROM (or neither)",
+    ]);
+    expect(problems({ ALERT_EMAIL_FROM: "alerts@example.com" })).toHaveLength(1);
+  });
+
+  it.each([
+    ["ALERT_SMTP_URL", "https://smtp.example.com"],
+    ["ALERT_SMTP_URL", "smtp://"],
+    ["ALERT_EMAIL_FROM", "not an address"],
+    ["ALERT_EMAIL_FROM", "Evil <a@example.com>\r\nBcc: x@example.com"],
+    ["ALERT_TIMEOUT_MS", "999"],
+    ["ALERT_TIMEOUT_MS", "60001"],
+  ])("rejects alert setting %s=%j", (key, value) => {
+    const pair =
+      key === "ALERT_SMTP_URL"
+        ? { ALERT_EMAIL_FROM: "alerts@example.com" }
+        : key === "ALERT_EMAIL_FROM"
+          ? { ALERT_SMTP_URL: "smtp://smtp.example.com" }
+          : {};
+    const found = problems({ ...pair, [key]: value });
+    expect(found).toHaveLength(1);
+    expect(found[0]?.startsWith(`${key}: `)).toBe(true);
+  });
+
+  it("never echoes the SMTP password", () => {
+    const found = problems({
+      ALERT_SMTP_URL: "ftp://user:smtpsecret@smtp.example.com",
+      ALERT_EMAIL_FROM: "alerts@example.com",
+    });
+    expect(found.join("\n")).not.toContain("smtpsecret");
   });
 
   it("requires DATABASE_URL and REDIS_URL", () => {

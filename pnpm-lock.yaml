@@ -129,9 +129,15 @@ importers:
       bullmq:
         specifier: 5.81.5
         version: 5.81.5
+      nodemailer:
+        specifier: 10.6.0
+        version: 10.6.0
       pino:
         specifier: 10.4.0
         version: 10.4.0
+      undici:
+        specifier: 7.30.2
+        version: 7.30.2
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1956,6 +1962,10 @@ packages:
   node-releases@2.0.66:
     resolution: {integrity: sha512-uSMWN9/XtWzxaE0d9ZNHe00Hda6028AXH3WRjTsK71neiPCSeL5nGSD9MXTQX/6Qx0k7Op1AyyinmIUw9fBzrg==}
     engines: {node: '>=18'}
+
+  nodemailer@10.6.0:
+    resolution: {integrity: sha512-jWanL7D9GD3jvUDYKmoC5rWTiG8MnBgnN2yV68bgMKip1zUJhiSTyz7Eg+18y8sk5OvdVDzws5nZK5arSI4f5Q==}
+    engines: {node: '>=20.0.0'}
 
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
@@ -4182,6 +4192,8 @@ snapshots:
     optional: true
 
   node-releases@2.0.66: {}
+
+  nodemailer@10.6.0: {}
 
   obug@3.0.0: {}
 

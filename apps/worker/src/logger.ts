@@ -13,6 +13,8 @@ export const REDACT_PATHS: readonly string[] = [
   "*.databaseUrl",
   "*.redisUrl",
   "*.connection",
+  "*.webhookSecret",
+  "*.smtpUrl",
 ];
 
 export function createLogger(level: LogLevel, destination?: NodeJS.WritableStream): Logger {

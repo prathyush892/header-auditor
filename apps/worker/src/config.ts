@@ -55,6 +55,26 @@ const databaseUrl = z
   .string()
   .refine((value) => /^postgres(ql)?:\/\//.test(value), "must start with postgres://");
 
+/** smtp:// (STARTTLS) or smtps:// (implicit TLS), with a host. Holds a password: never echoed. */
+const smtpUrl = z.string().refine((value) => {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "smtp:" || url.protocol === "smtps:") && url.hostname !== "";
+  } catch {
+    return false;
+  }
+}, "must be an smtp:// or smtps:// URL with a host");
+
+/** "alerts@example.com" or "Header Auditor <alerts@example.com>"; no CR/LF (header injection). */
+const emailFrom = z
+  .string()
+  .trim()
+  .max(254, "is too long")
+  .regex(
+    /^(?:[^<>\r\n"]{1,100} <[^@\s<>]+@[^@\s<>]+>|[^@\s<>]+@[^@\s<>]+)$/,
+    "must be an address or 'Name <address>'",
+  );
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   LOG_LEVEL: z.enum(LOG_LEVELS).default("info"),
@@ -73,6 +93,11 @@ const envSchema = z.object({
   WORKER_SHUTDOWN_TIMEOUT_MS: integer(1_000, 300_000).default(60_000),
   // Scan loopback/private addresses. Dev/e2e only; refused in production.
   WORKER_ALLOW_PRIVATE_TARGETS: booleanFlag.default(false),
+  // Time budget for sending one alert (webhook POST or SMTP conversation).
+  ALERT_TIMEOUT_MS: integer(1_000, 60_000).default(10_000),
+  // Email alerts are off unless both are set.
+  ALERT_SMTP_URL: smtpUrl.optional(),
+  ALERT_EMAIL_FROM: emailFrom.optional(),
 });
 
 type ParsedEnv = z.infer<typeof envSchema>;
@@ -90,6 +115,13 @@ export interface WorkerConfig {
   readonly staleAfterMs: number;
   readonly shutdownTimeoutMs: number;
   readonly allowPrivateTargets: boolean;
+  readonly alerts: AlertsConfig;
+}
+
+export interface AlertsConfig {
+  readonly timeoutMs: number;
+  /** Undefined when email alerts are not configured. */
+  readonly smtp: { readonly url: string; readonly from: string } | undefined;
 }
 
 /** Phases of one scan that run one after the other, each with its own timeout. */
@@ -105,6 +137,9 @@ function crossFieldProblems(env: ParsedEnv): string[] {
     problems.push(
       `WORKER_STALE_AFTER_SECONDS: must exceed ${String(SCAN_PHASES)} x WORKER_SCAN_TIMEOUT_MS`,
     );
+  }
+  if ((env.ALERT_SMTP_URL === undefined) !== (env.ALERT_EMAIL_FROM === undefined)) {
+    problems.push("ALERT_SMTP_URL: set together with ALERT_EMAIL_FROM (or neither)");
   }
   return problems;
 }
@@ -142,5 +177,12 @@ export function loadWorkerConfig(env: Env = process.env): WorkerConfig {
     staleAfterMs: parsed.WORKER_STALE_AFTER_SECONDS * 1_000,
     shutdownTimeoutMs: parsed.WORKER_SHUTDOWN_TIMEOUT_MS,
     allowPrivateTargets: parsed.WORKER_ALLOW_PRIVATE_TARGETS,
+    alerts: Object.freeze({
+      timeoutMs: parsed.ALERT_TIMEOUT_MS,
+      smtp:
+        parsed.ALERT_SMTP_URL === undefined || parsed.ALERT_EMAIL_FROM === undefined
+          ? undefined
+          : Object.freeze({ url: parsed.ALERT_SMTP_URL, from: parsed.ALERT_EMAIL_FROM }),
+    }),
   });
 }

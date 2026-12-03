@@ -14,6 +14,7 @@ import {
   storedReport,
   TargetError,
 } from "../src/engine.js";
+import { certificateFacts } from "../src/processor.js";
 import { caa, fixtureResolver, TestPki } from "./helpers/core.js";
 import { type MockSite, startHttpSite, startHttpsSite } from "./helpers/servers.js";
 
@@ -57,6 +58,10 @@ describe("runEngine", () => {
     expect(result.httpStatus).toBe(200);
     expect(result.grade).toBe(result.headers.grade);
     expect(result.tls.status).toBe("ok");
+    // What the certificate-expiry alert judges (roadmap step 23).
+    const facts = certificateFacts(result);
+    expect(facts?.validTo).toBeInstanceOf(Date);
+    expect(facts?.subjectCommonName).toBe("shop.test");
     expect(result.dns.status).toBe("ok");
     expect(result.wellKnown.status).toBe("ok");
     expect(https.requests).toEqual(
