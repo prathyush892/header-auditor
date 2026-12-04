@@ -65,7 +65,7 @@ Rules that every step follows:
 ## Milestone 5: Alerts, hardening, ship it
 
 - [x] 23. Alerts: email/webhook when grade drops or a cert expires within N days
-- [ ] 24. Self-audit: run the scanner against its own dashboard in CI and require grade A; add helmet/CSP to the API and web app
+- [x] 24. Self-audit: run the scanner against its own dashboard in CI and require grade A; add helmet/CSP to the API and web app
 - [ ] 25. Security tooling in CI: CodeQL, dependency audit, Dependabot, Docker image scan
 - [ ] 26. Playwright end-to-end test: sign up → add site → scan mock target → view report
 - [ ] 27. Production Dockerfiles + deploy guide (Fly.io or Railway) and a live demo
