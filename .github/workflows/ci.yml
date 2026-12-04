@@ -66,4 +66,16 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # Self-audit: the scanner grades its own dashboard and API and the build
+      # fails unless every page earns an A. Both run on 127.0.0.1 only: the
+      # API from dev-api (in-memory stores, no Postgres needed) and the
+      # dashboard as a production build (`next start`).
+      - name: Self-audit (own dashboard and API must grade A)
+        run: |
+          pnpm --filter @header-auditor/web dev:api > dev-api.log 2>&1 &
+          pnpm --filter @header-auditor/web start > web.log 2>&1 &
+          pnpm self-audit
+      - name: Server logs (self-audit failed)
+        if: failure()
+        run: tail -n 100 dev-api.log web.log || true
       - run: pnpm audit --audit-level=high

@@ -17,7 +17,8 @@
     "test": "pnpm -r --if-present test",
     "test:py": "cd cli-python && python -m pytest -q",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
-    "build": "pnpm -r --if-present build"
+    "build": "pnpm -r --if-present build",
+    "self-audit": "node packages/self-audit/dist/bin.js --assume-https --wait-ms 60000 http://127.0.0.1:3000/ http://127.0.0.1:3000/login http://127.0.0.1:3000/register http://127.0.0.1:3000/dashboard http://127.0.0.1:3000/r/does-not-exist http://127.0.0.1:3001/health"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

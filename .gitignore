@@ -21,3 +21,6 @@ packages/db/src/generated/
 # Next.js (apps/web)
 .next/
 apps/web/next-env.d.ts
+
+# Server logs written by the CI self-audit step
+*.log

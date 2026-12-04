@@ -1,0 +1,30 @@
+{
+  "name": "@header-auditor/self-audit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Scans header-auditor's own running dashboard and API with its own engine and fails unless every page grades A (CI gate).",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "header-auditor-self-audit": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "@header-auditor/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node dist/bin.js"
+  },
+  "dependencies": {
+    "@header-auditor/core": "workspace:*"
+  }
+}
