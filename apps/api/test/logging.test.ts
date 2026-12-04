@@ -2,7 +2,7 @@ import type { IncomingMessage } from "node:http";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { BASELINE_HEADERS } from "../src/app.js";
+import { API_SECURITY_HEADERS } from "../src/security-headers.js";
 import { generateRequestId, REDACTED, serializeRequest, stripQuery } from "../src/logger.js";
 import { createTestApp, type TestApp } from "./helpers/app.js";
 
@@ -76,7 +76,7 @@ describe("request logging and headers (in-memory app)", () => {
       headers: { "x-request-id": "abc-123" },
     });
     expect(response.headers["x-request-id"]).toBe("abc-123");
-    expect(response.headers).toMatchObject(BASELINE_HEADERS);
+    expect(response.headers).toMatchObject(API_SECURITY_HEADERS);
     expect(response.headers["cache-control"]).toBe("no-store");
     expect(response.headers["x-powered-by"]).toBeUndefined();
     expect(response.headers.server).toBeUndefined();

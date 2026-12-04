@@ -9,7 +9,13 @@ export * from "./schedules/index.js";
 export * from "./sharing/index.js";
 export * from "./sites/index.js";
 export * from "./verification/index.js";
-export { BASELINE_HEADERS, buildApp, type BuildAppOptions } from "./app.js";
+export { buildApp, type BuildAppOptions } from "./app.js";
+export {
+  API_PERMISSIONS_POLICY,
+  API_SECURITY_HEADERS,
+  HELMET_OPTIONS,
+  HSTS_MAX_AGE_SECONDS,
+} from "./security-headers.js";
 export {
   type AlertsConfig,
   type ApiConfig,

@@ -14,6 +14,7 @@ import type { ApiConfig } from "./config.js";
 import { errorHandler, notFoundHandler } from "./errors.js";
 import { type HealthCheck, registerHealthRoutes } from "./health.js";
 import { registerScanRoutes, type ScansOptions } from "./scans/routes.js";
+import { registerSecurityHeaders } from "./security-headers.js";
 import { registerShareRoutes, type SharingOptions } from "./sharing/routes.js";
 import { registerSiteRoutes, type SitesOptions } from "./sites/routes.js";
 import {
@@ -40,17 +41,6 @@ export interface BuildAppOptions {
   readonly alerts?: AlertsOptions;
 }
 
-/**
- * Baseline headers for a JSON API. The API never serves HTML, so the strictest
- * CSP costs nothing; helmet replaces this in roadmap step 24.
- */
-export const BASELINE_HEADERS: Readonly<Record<string, string>> = {
-  "x-content-type-options": "nosniff",
-  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
-  "referrer-policy": "no-referrer",
-  "cross-origin-resource-policy": "same-origin",
-};
-
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const { config } = options;
   if (options.sites !== undefined && options.auth === undefined) {
@@ -76,9 +66,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     routerOptions: { maxParamLength: 200 },
   });
 
+  // First, so every response (404s, errors, rate-limit refusals) has them.
+  await registerSecurityHeaders(app);
+
   app.addHook("onRequest", async (request, reply) => {
     void reply.header(REQUEST_ID_HEADER, request.id);
-    for (const [name, value] of Object.entries(BASELINE_HEADERS)) void reply.header(name, value);
     // API responses are per-user data; never let a shared cache keep them.
     void reply.header("cache-control", "no-store");
   });
