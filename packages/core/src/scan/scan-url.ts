@@ -90,6 +90,12 @@ export interface ScanResult {
   readonly redirects: readonly RedirectHop[];
   /** Redirect-chain and mixed-content checks, scored separately. */
   readonly content: ContentReport;
+  /**
+   * The final response's headers, as graded. Lets a caller re-grade under
+   * different assumptions (e.g. a self-audit over plain http of an app that
+   * runs behind a TLS proxy in production) without fetching again.
+   */
+  readonly headers: HeaderMap;
 }
 
 interface ResolvedOptions {
@@ -499,7 +505,7 @@ export async function scanUrl(rawUrl: string, options: ScanOptions = {}): Promis
     bodyTruncated: response.bodyTruncated,
     ...(options.firstPartyHosts === undefined ? {} : { firstPartyHosts: options.firstPartyHosts }),
   });
-  return Object.freeze({ report, redirects, content });
+  return Object.freeze({ report, redirects, content, headers });
 }
 
 /** Default and maximum bytes `fetchText()` reads. Small: it's for policy files, not pages. */

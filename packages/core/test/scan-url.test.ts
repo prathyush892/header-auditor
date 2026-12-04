@@ -143,6 +143,15 @@ describe("scanUrl: fetching and grading", () => {
     expect(cookies?.detail).toMatch(/2 cookie/);
   });
 
+  it("returns the graded headers of the final response, after redirects", async () => {
+    const direct = await scanUrl(`${base}/secure`, LOCAL_ONLY);
+    expect(direct.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(direct.headers.getAll("set-cookie")).toHaveLength(2);
+    const viaRedirect = await scanUrl(`${base}/hop1`, LOCAL_ONLY);
+    expect(viaRedirect.redirects.length).toBeGreaterThan(0);
+    expect(viaRedirect.headers.get("location")).toBeUndefined();
+  });
+
   it("grades a bare response as F and flags disclosure headers", async () => {
     const { report } = await scanUrl(`${base}/bare`, LOCAL_ONLY);
     expect(report.grade).toBe("F");
