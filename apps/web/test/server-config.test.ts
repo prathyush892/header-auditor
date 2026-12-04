@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_API_INTERNAL_URL,
   headerRules,
+  HSTS_VALUE,
   parseApiInternalUrl,
   SECURITY_HEADERS,
   WebConfigError,
@@ -35,9 +36,21 @@ describe("parseApiInternalUrl", () => {
 describe("SECURITY_HEADERS", () => {
   const byName = new Map(SECURITY_HEADERS.map((h) => [h.key.toLowerCase(), h.value]));
 
-  it("forbids framing two ways (old and new browsers)", () => {
+  it("forbids framing for browsers that predate CSP frame-ancestors", () => {
     expect(byName.get("x-frame-options")).toBe("DENY");
-    expect(byName.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  });
+
+  it("leaves Content-Security-Policy to the middleware (it needs a per-request nonce)", () => {
+    expect(byName.has("content-security-policy")).toBe(false);
+  });
+
+  it("asks for HSTS for two years with subdomains, without preload", () => {
+    expect(byName.get("strict-transport-security")).toBe(HSTS_VALUE);
+    expect(HSTS_VALUE).toBe("max-age=63072000; includeSubDomains");
+  });
+
+  it("does not set Cross-Origin-Resource-Policy (the proxied badge must stay embeddable)", () => {
+    expect(byName.has("cross-origin-resource-policy")).toBe(false);
   });
 
   it("sets nosniff and a referrer policy", () => {

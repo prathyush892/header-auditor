@@ -12,6 +12,13 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/**
+ * Every page is rendered per request. The CSP nonce changes on every response
+ * (src/middleware.ts), and a page pre-rendered at build time would carry no
+ * nonce, so the browser would refuse to run its scripts.
+ */
+export const dynamic = "force-dynamic";
+
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,

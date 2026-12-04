@@ -44,19 +44,27 @@ export interface HeaderEntry {
   readonly value: string;
 }
 
+/** Two years; matches the API (apps/api/src/security-headers.ts). */
+export const HSTS_VALUE = "max-age=63072000; includeSubDomains";
+
 /**
- * Baseline response headers for every page. A nonce-based CSP comes with the
- * self-audit in roadmap step 24; until then these are the ones that can't
- * break anything. HSTS is left to the TLS-terminating proxy in production.
+ * Static security headers for every response, set from next.config.ts.
+ *
+ * Content-Security-Policy is not here: it carries a per-request nonce, so
+ * src/middleware.ts sets it. HSTS is sent unconditionally because browsers
+ * ignore it on plain-http responses (RFC 6797 §8.1); behind TLS it is what
+ * stops a downgrade on the next visit. No `preload`: that commits the whole
+ * domain and is the deployer's decision.
+ *
+ * No Cross-Origin-Resource-Policy: these rules also cover the /api proxy, and
+ * the grade badge served through it must stay embeddable on other sites.
  */
 export const SECURITY_HEADERS: readonly HeaderEntry[] = [
+  { key: "Strict-Transport-Security", value: HSTS_VALUE },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // Legacy twin of CSP frame-ancestors, for browsers that predate it.
   { key: "X-Frame-Options", value: "DENY" },
-  {
-    key: "Content-Security-Policy",
-    value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
-  },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   {
     key: "Permissions-Policy",
