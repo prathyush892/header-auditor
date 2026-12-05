@@ -35,7 +35,7 @@ services:
 
   redis:
     # Queue backend for BullMQ (roadmap step 15).
-    image: redis:7.4-alpine
+    image: redis:8.12-alpine
     restart: unless-stopped
     # requirepass so other local processes can't push jobs into the queue;
     # appendonly so queued scans survive a restart. The password is passed via
