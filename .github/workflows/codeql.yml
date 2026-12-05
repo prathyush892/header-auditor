@@ -1,0 +1,47 @@
+name: CodeQL
+
+# Static analysis (SAST) for every language in the repo, including the
+# workflows themselves. Results land in the repository's Security tab
+# (Code scanning) and as annotations on pull requests.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, so new queries shipped by GitHub run against unchanged code too.
+    - cron: "23 7 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # upload SARIF results
+      actions: read # needed to analyse workflow files
+    strategy:
+      fail-fast: false
+      matrix:
+        # build-mode none: CodeQL reads the source directly; none of these
+        # languages needs a compile step for analysis.
+        language: [javascript-typescript, python, actions]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config-file: ./.github/codeql/codeql-config.yml
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}

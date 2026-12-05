@@ -1,0 +1,15 @@
+# CodeQL configuration shared by every language in .github/workflows/codeql.yml.
+name: header-auditor CodeQL config
+
+# security-extended adds lower-precision security queries (more findings,
+# some noise) on top of the default suite. Worth it for a security product.
+queries:
+  - uses: security-extended
+
+# Generated or vendored code: findings there are not ours to fix, and the
+# Prisma client is regenerated on every install anyway.
+paths-ignore:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "packages/db/src/generated/**"
+  - "apps/web/.next/**"

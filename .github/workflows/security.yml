@@ -1,0 +1,146 @@
+name: Security
+
+# Dependency audit (npm + Python) and container image scan, all judged by
+# packages/vuln-gate against one policy and security/vuln-exceptions.json.
+#
+# Pull requests run this only when they touch what is being scanned, so a CVE
+# published overnight in some dependency doesn't block an unrelated PR. The
+# daily schedule catches those instead, against unchanged code.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "**/package.json"
+      - "cli-python/pyproject.toml"
+      - "docker-compose.yml"
+      - "**/Dockerfile*"
+      - "security/**"
+      - "packages/vuln-gate/**"
+      - ".github/workflows/security.yml"
+  schedule:
+    - cron: "41 9 * * *" # daily, 04:41 Toronto (EST)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  # Scanner versions are pinned exactly. Dependabot can't see these two, so
+  # bump them by hand (a scanner runs inside CI with the checkout mounted;
+  # it is supply chain like anything else).
+  PIP_AUDIT_VERSION: "2.10.1"
+  TRIVY_IMAGE: "aquasec/trivy:0.69.3"
+
+jobs:
+  dependencies:
+    name: Dependency audit (npm + Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @header-auditor/vuln-gate build
+      - name: pnpm audit (all workspace packages, dev dependencies included)
+        # Exits non-zero when it finds anything; the gate decides what blocks.
+        # If the registry is unreachable pnpm prints an error object, which
+        # the gate rejects (exit 2) instead of reading as "clean".
+        run: |
+          mkdir -p reports
+          pnpm audit --json > reports/pnpm-audit.json || true
+      - name: pip-audit (cli-python and its dev tools, exact installed versions)
+        run: |
+          python -m venv /tmp/cli-env
+          /tmp/cli-env/bin/pip install --quiet --upgrade pip
+          /tmp/cli-env/bin/pip install --quiet -e "./cli-python[dev]"
+          /tmp/cli-env/bin/pip freeze --exclude-editable > reports/cli-python-freeze.txt
+          python -m venv /tmp/audit-env
+          /tmp/audit-env/bin/pip install --quiet "pip-audit==${PIP_AUDIT_VERSION}"
+          /tmp/audit-env/bin/pip-audit --progress-spinner off --format json \
+            --no-deps --disable-pip -r reports/cli-python-freeze.txt \
+            --output reports/pip-audit.json || true
+      - name: Gate (fail on high/critical or unknown severity)
+        run: |
+          set -o pipefail
+          node packages/vuln-gate/dist/bin.js --fail-on high \
+            --exceptions security/vuln-exceptions.json \
+            --pnpm-audit reports/pnpm-audit.json \
+            --pip-audit reports/pip-audit.json | tee reports/gate.txt
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo '### Dependency audit'
+            echo '```'
+            cat reports/gate.txt 2>/dev/null || echo "gate did not run"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  images:
+    name: Container image scan (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @header-auditor/vuln-gate build
+      - name: Scan every image docker-compose.yml runs
+        # Trivy pulls each image from its registry itself; the Docker socket
+        # is not mounted into the scanner container. The vulnerability DB is
+        # cached in a named volume across images within this job.
+        run: |
+          mkdir -p reports
+          images=$(docker compose --env-file .env.example config --images | sort -u)
+          for image in $images; do
+            name=$(printf '%s' "$image" | tr '/:@' '___')
+            echo "::group::trivy $image"
+            docker run --rm \
+              -v "$PWD/reports:/reports" \
+              -v trivy-cache:/root/.cache/trivy \
+              "$TRIVY_IMAGE" image --quiet --scanners vuln --format json \
+              --output "/reports/trivy-$name.json" "$image"
+            echo "::endgroup::"
+          done
+      - name: Gate (high/critical with a fix available)
+        # --ignore-unfixed: these are upstream images; with no fixed release
+        # the only remedy is waiting for one, so those are listed, not blocking.
+        run: |
+          set -o pipefail
+          args=()
+          for report in reports/trivy-*.json; do args+=(--trivy "$report"); done
+          node packages/vuln-gate/dist/bin.js --fail-on high --ignore-unfixed \
+            --exceptions security/vuln-exceptions.json \
+            "${args[@]}" | tee reports/gate.txt
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo '### Container image scan'
+            echo '```'
+            cat reports/gate.txt 2>/dev/null || echo "gate did not run"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

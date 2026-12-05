@@ -78,4 +78,3 @@ jobs:
       - name: Server logs (self-audit failed)
         if: failure()
         run: tail -n 100 dev-api.log web.log || true
-      - run: pnpm audit --audit-level=high
