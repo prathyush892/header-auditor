@@ -1,0 +1,4 @@
+{
+  "$comment": "Reviewed risk acceptances for the vuln-gate CI step (packages/vuln-gate). Each entry: id (GHSA/CVE/PYSEC), optional package, reason (why it does not block us), expires (YYYY-MM-DD, at most 90 days out). Expired entries stop applying. Keep this list empty whenever possible.",
+  "exceptions": []
+}

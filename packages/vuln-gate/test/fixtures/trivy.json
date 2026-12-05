@@ -1,0 +1,42 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": "postgres:17-alpine",
+  "ArtifactType": "container_image",
+  "Results": [
+    {
+      "Target": "postgres:17-alpine (alpine 3.22.2)",
+      "Class": "os-pkgs",
+      "Type": "alpine",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-300001",
+          "PkgName": "libexample",
+          "InstalledVersion": "3.5.1-r0",
+          "FixedVersion": "3.5.2-r0",
+          "Severity": "HIGH",
+          "Title": "libexample: heap overflow in parser",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-300001"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-300002",
+          "PkgName": "busybox",
+          "InstalledVersion": "1.37.0-r20",
+          "FixedVersion": "",
+          "Severity": "CRITICAL",
+          "Title": "busybox: no fix released yet"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-300003",
+          "PkgName": "zlib",
+          "InstalledVersion": "1.3.1-r2",
+          "Severity": "LOW"
+        }
+      ]
+    },
+    {
+      "Target": "usr/local/bin/gosu",
+      "Class": "lang-pkgs",
+      "Type": "gobinary"
+    }
+  ]
+}

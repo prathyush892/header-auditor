@@ -1,0 +1,28 @@
+{
+  "dependencies": [
+    {
+      "name": "jinja2",
+      "version": "2.11.0",
+      "vulns": [
+        {
+          "id": "PYSEC-2021-66",
+          "fix_versions": ["2.11.3"],
+          "aliases": ["GHSA-g3rq-g295-4j3m", "CVE-2020-28493"],
+          "description": "This affects the package jinja2 from 0.0.0 and before 2.11.3. The ReDoS vulnerability is mainly due to the `_punctuation_re regex` operator."
+        },
+        {
+          "id": "PYSEC-2021-66",
+          "fix_versions": ["2.11.3"],
+          "aliases": ["GHSA-g3rq-g295-4j3m", "CVE-2020-28493"],
+          "description": "Duplicate entry as pip-audit sometimes reports it."
+        }
+      ]
+    },
+    { "name": "pytest", "version": "9.2.0", "vulns": [] },
+    {
+      "name": "internal-tool",
+      "skip_reason": "Dependency not found on PyPI and could not be audited"
+    }
+  ],
+  "fixes": []
+}

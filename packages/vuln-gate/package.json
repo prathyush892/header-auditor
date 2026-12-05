@@ -1,0 +1,30 @@
+{
+  "name": "@header-auditor/vuln-gate",
+  "version": "0.0.0",
+  "private": true,
+  "description": "One CI policy for three vulnerability scanners (pnpm audit, pip-audit, Trivy): fail on severity, with reviewed, expiring exceptions.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "header-auditor-vuln-gate": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "@header-auditor/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node dist/bin.js"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

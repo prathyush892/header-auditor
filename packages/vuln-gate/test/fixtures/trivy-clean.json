@@ -1,0 +1,8 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": "redis:7.4-alpine",
+  "ArtifactType": "container_image",
+  "Results": [
+    { "Target": "redis:7.4-alpine (alpine 3.22.2)", "Class": "os-pkgs", "Type": "alpine" }
+  ]
+}
