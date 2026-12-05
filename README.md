@@ -78,6 +78,7 @@ apps/
 packages/
   core/         # TypeScript scan engine (port of the Python checks)
   db/           # Prisma schema + migrations for PostgreSQL, typed client
+  vuln-gate/    # CI policy over pnpm audit, pip-audit and Trivy reports (expiring exceptions)
 spec/parity/    # shared test cases both engines must agree on (status, score, weight)
 ```
 
@@ -115,6 +116,15 @@ Dashboard without Postgres/Redis (in-memory API, data lost on restart):
 pnpm build
 pnpm --filter @header-auditor/web dev:api   # API on 127.0.0.1:3001
 pnpm --filter @header-auditor/web dev       # open http://localhost:3000
+```
+
+Dependency audit with the same policy CI uses (see [SECURITY.md](SECURITY.md)
+for CodeQL, Dependabot and the image scan):
+
+```bash
+pnpm audit --json > pnpm-audit.json
+pnpm --filter @header-auditor/vuln-gate build
+pnpm vuln-gate --pnpm-audit pnpm-audit.json --exceptions security/vuln-exceptions.json
 ```
 
 The db package's own tests don't need Docker: they apply the migrations to
