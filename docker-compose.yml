@@ -13,7 +13,7 @@ name: header-auditor
 services:
   postgres:
     # Same major version as PGlite, which the db package tests run against.
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-header_auditor}
