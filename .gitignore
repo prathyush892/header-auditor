@@ -24,3 +24,7 @@ apps/web/next-env.d.ts
 
 # Server logs written by the CI self-audit step
 *.log
+
+# Playwright (apps/e2e)
+test-results/
+playwright-report/

@@ -1,0 +1,36 @@
+{
+  "name": "@header-auditor/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Browser end-to-end test: sign up, add a site, scan a mock target on 127.0.0.1, read the report.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "header-auditor-e2e-stack": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "@header-auditor/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "stack": "node dist/bin.js",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@header-auditor/api": "workspace:*",
+    "@header-auditor/core": "workspace:*",
+    "@header-auditor/worker": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
