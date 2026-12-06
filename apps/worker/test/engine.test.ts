@@ -143,6 +143,37 @@ describe("runEngine", () => {
     expect(https.requests).toHaveLength(before);
   });
 
+  it("reaches exactly the allow-listed address with the guard still on", async () => {
+    const result = await runEngine(`https://shop.test:${String(https.port)}`, {
+      timeoutMs: 5_000,
+      allowPrivate: false,
+      allowAddresses: ["127.0.0.1"],
+      firstPartyHosts: [],
+      resolver,
+      dnsResolver,
+      ca,
+    });
+    expect(result.httpStatus).toBe(200);
+    // TLS and well-known probes go through the same allow-list.
+    expect(result.tls.status).toBe("ok");
+    expect(result.wellKnown.status).toBe("ok");
+  });
+
+  it("still blocks loopback addresses that are not on the allow-list", async () => {
+    const before = https.requests.length;
+    const error = await runEngine(`https://shop.test:${String(https.port)}`, {
+      timeoutMs: 5_000,
+      allowPrivate: false,
+      allowAddresses: ["127.0.0.2"],
+      firstPartyHosts: [],
+      resolver,
+      dnsResolver,
+      ca,
+    }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: "BLOCKED_ADDRESS" });
+    expect(https.requests).toHaveLength(before);
+  });
+
   it("turns an unreachable site into a TargetError with a fixed message", async () => {
     const closed = createServer();
     await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));

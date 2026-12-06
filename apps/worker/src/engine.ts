@@ -47,6 +47,12 @@ export interface EngineOptions {
   /** Budget for each phase (core caps a single call at 120 s). */
   readonly timeoutMs: number;
   readonly allowPrivate: boolean;
+  /**
+   * Exact IPs or CIDRs that may be reached even though `allowPrivate` is
+   * false (core's allow-list). Lets a test stack scan 127.0.0.1 without
+   * switching the SSRF guard off for every private range.
+   */
+  readonly allowAddresses?: readonly string[];
   readonly firstPartyHosts: readonly string[];
   /** Hostname -> addresses for HTTP and TLS connections. Tests inject fixtures. */
   readonly resolver?: Resolver;
@@ -139,6 +145,7 @@ function networkOptions(options: EngineOptions) {
   return {
     timeoutMs: options.timeoutMs,
     allowPrivate: options.allowPrivate,
+    ...(options.allowAddresses === undefined ? {} : { allowAddresses: options.allowAddresses }),
     ...(options.resolver === undefined ? {} : { resolver: options.resolver }),
     ...(options.ca === undefined ? {} : { ca: options.ca }),
     ...(options.signal === undefined ? {} : { signal: options.signal }),
