@@ -75,6 +75,7 @@ cli-python/
 apps/
   api/          # Fastify REST API: config, logging, health probes, session auth (argon2id, CSRF, rate limits)
   web/          # Next.js 15 dashboard: sign-in pages, app shell, typed API client (proxies /api/* to the API)
+  e2e/          # Playwright browser test + its stack (API, in-process worker, mock target on 127.0.0.1)
 packages/
   core/         # TypeScript scan engine (port of the Python checks)
   db/           # Prisma schema + migrations for PostgreSQL, typed client
@@ -116,6 +117,15 @@ Dashboard without Postgres/Redis (in-memory API, data lost on restart):
 pnpm build
 pnpm --filter @header-auditor/web dev:api   # API on 127.0.0.1:3001
 pnpm --filter @header-auditor/web dev       # open http://localhost:3000
+```
+
+Browser end-to-end test (sign up, add a site, scan a mock target on
+127.0.0.1, read the report). Playwright starts every server it needs:
+
+```bash
+pnpm build
+pnpm --filter @header-auditor/e2e exec playwright install chromium   # once
+pnpm e2e
 ```
 
 Dependency audit with the same policy CI uses (see [SECURITY.md](SECURITY.md)
