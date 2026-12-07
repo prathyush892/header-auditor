@@ -28,7 +28,7 @@ import { createScanProcessor, type ProcessorLogger } from "@header-auditor/worke
 
 import { MemoryScanBridge } from "./bridge.js";
 import { assertLoopbackHost, E2eConfigError } from "./loopback.js";
-import { type MockTarget, startMockTarget } from "./mock-target.js";
+import { type HeaderSource, type MockTarget, startMockTarget } from "./mock-target.js";
 
 export interface StackOptions {
   /** Loopback address for every server. Default 127.0.0.1. */
@@ -36,6 +36,8 @@ export interface StackOptions {
   /** 0 picks a free port. The dashboard's build expects 3001 (API_INTERNAL_URL). */
   readonly apiPort: number;
   readonly targetPort: number;
+  /** The mock target's home page headers. Default: the fixed E2E profile. */
+  readonly targetHeaders?: HeaderSource;
   /** The dashboard origin the browser uses; the API's CSRF origin check trusts only this. */
   readonly webOrigin: string;
   /** Per-phase engine budget. */
@@ -122,7 +124,11 @@ export async function startStack(options: StackOptions): Promise<RunningStack> {
   const webOrigin = validateWebOrigin(options.webOrigin);
   const logger = options.logger ?? stderrLogger;
 
-  const target = await startMockTarget({ host, port: options.targetPort });
+  const target = await startMockTarget({
+    host,
+    port: options.targetPort,
+    ...(options.targetHeaders === undefined ? {} : { headers: options.targetHeaders }),
+  });
 
   const siteStore = new MemorySiteStore();
   const scanStore = new MemoryScanStore(siteStore);

@@ -60,10 +60,20 @@ export interface MockTarget {
   close(): Promise<void>;
 }
 
+/**
+ * Where the home page's headers come from; read on every request, so a caller
+ * can change what the next scan sees (the README screenshots do).
+ */
+export type HeaderSource = () => Readonly<Record<string, string>>;
+
+const fixedHeaders: HeaderSource = () => MOCK_TARGET_HEADERS;
+
 export interface MockTargetOptions {
   readonly host?: string;
   /** 0 picks a free port. */
   readonly port?: number;
+  /** Home page headers. Default: always `MOCK_TARGET_HEADERS`. */
+  readonly headers?: HeaderSource;
 }
 
 function pathOf(request: IncomingMessage): string {
@@ -84,14 +94,18 @@ function send(
   response.end(request.method === "HEAD" ? undefined : body);
 }
 
-export function handleMockRequest(request: IncomingMessage, response: ServerResponse): void {
+export function handleMockRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  headers: HeaderSource = fixedHeaders,
+): void {
   if (request.method !== "GET" && request.method !== "HEAD") {
     send(request, response, 405, { allow: "GET, HEAD", "content-type": "text/plain" }, "");
     return;
   }
   switch (pathOf(request)) {
     case "/":
-      send(request, response, 200, MOCK_TARGET_HEADERS, HOME_PAGE);
+      send(request, response, 200, headers(), HOME_PAGE);
       return;
     case "/robots.txt":
       send(request, response, 200, { "content-type": "text/plain; charset=utf-8" }, ROBOTS_TXT);
@@ -115,9 +129,10 @@ export async function startMockTarget(options: MockTargetOptions = {}): Promise<
   const host = options.host ?? "127.0.0.1";
   assertLoopbackHost(host);
   const requests: string[] = [];
+  const headers = options.headers ?? fixedHeaders;
   const server = createServer((request, response) => {
     requests.push(`${request.method ?? "?"} ${pathOf(request)}`);
-    handleMockRequest(request, response);
+    handleMockRequest(request, response, headers);
   });
   const address = await listen(server, host, options.port ?? 0);
   return {

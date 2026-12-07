@@ -23,7 +23,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "stack": "node dist/bin.js",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "screenshots": "playwright test -c playwright.screenshots.config.ts && sh scripts/video-to-gif.sh test-results/screenshots/scan-flow.webm ../../docs/images/scan-flow.gif"
   },
   "dependencies": {
     "@header-auditor/api": "workspace:*",
