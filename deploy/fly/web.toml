@@ -1,0 +1,37 @@
+# Fly.io app for the dashboard. See docs/deploy.md. From the repo root:
+#
+#   fly deploy . --config deploy/fly/web.toml --dockerfile Dockerfile
+#
+# The only public app. Fly terminates TLS and forwards to port 3000.
+app = "header-auditor-web"
+primary_region = "yyz"
+
+[build]
+  build-target = "web"
+  [build.args]
+    # Baked into the build: Next.js compiles rewrites into its route table.
+    # Private-network name of the API app (see api.toml).
+    API_INTERNAL_URL = "http://header-auditor-api.internal:3001"
+
+[env]
+  # Where signed-out visitors are redirected (/login). Must be this app's
+  # public URL, or your custom domain once you add one.
+  WEB_PUBLIC_ORIGIN = "https://header-auditor-web.fly.dev"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/login"
+    interval = "15s"
+    timeout = "3s"
+    grace_period = "20s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

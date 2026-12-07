@@ -1,0 +1,27 @@
+# Keep the build context small and free of secrets. The Dockerfile installs
+# dependencies and builds from source, so nothing built locally is needed.
+.git
+.github
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/*.tsbuildinfo
+**/*.log
+packages/db/src/generated
+
+# Never send real configuration to the Docker daemon (it ends up in the
+# build cache and, with a careless COPY, in an image layer).
+.env
+.env.*
+!.env.example
+
+# Not part of any image.
+cli-python
+docs
+spec
+security
+test-results
+playwright-report
+apps/e2e/test-results
+apps/e2e/playwright-report

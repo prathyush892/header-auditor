@@ -1,12 +1,24 @@
-# Local development services for header-auditor.
+# header-auditor on Docker.
+#
+# Databases only (for `pnpm dev`-style local development):
 #
 #   cp .env.example .env    # then set real local passwords
 #   docker compose up -d    # Postgres on 127.0.0.1:5432, Redis on 127.0.0.1:6379
 #   pnpm --filter @header-auditor/db migrate:deploy
 #
-# Ports are bound to 127.0.0.1 only, so the databases are never exposed on
-# the LAN. Passwords have no defaults: compose refuses to start without them.
-# api, worker and web join this file in later roadmap steps.
+# The whole stack from the production images (profile "app"):
+#
+#   docker compose --profile app up -d --build --wait
+#   open http://localhost:3000
+#
+# That adds: migrate (one-shot, applies migrations), api, scheduler, worker
+# and web, built from the Dockerfile. Only the dashboard is published, on
+# 127.0.0.1:3000; the API is reached through the dashboard's /api proxy on
+# the compose network. Use URL-safe passwords (e.g. `openssl rand -hex 24`):
+# they are interpolated into DATABASE_URL and REDIS_URL as is.
+#
+# Ports are bound to 127.0.0.1 only, so nothing is exposed on the LAN.
+# Passwords have no defaults: compose refuses to start without them.
 
 name: header-auditor
 
@@ -57,6 +69,114 @@ services:
       retries: 10
     security_opt:
       - no-new-privileges:true
+
+  # --- the application (profile "app"), built from ./Dockerfile -------------
+
+  migrate:
+    profiles: [app]
+    build: &api-build
+      context: .
+      target: api
+    command: ["node", "node_modules/@header-auditor/db/dist/migrate.js"]
+    environment:
+      DATABASE_URL: &database-url postgresql://${POSTGRES_USER:-header_auditor}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-header_auditor}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    healthcheck:
+      disable: true
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: &hardened
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+  api:
+    profiles: [app]
+    build: *api-build
+    environment: &server-env
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: *database-url
+      REDIS_URL: &redis-url redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379
+      QUEUE_PREFIX: ${QUEUE_PREFIX:-header-auditor}
+      # The browser's origin. Browsers treat http://localhost as a secure
+      # context, so Secure (__Host-) session cookies work here without TLS.
+      API_ALLOWED_ORIGINS: ${WEB_PUBLIC_ORIGIN:-http://localhost:3000}
+      AUTH_COOKIE_SECURE: "true"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: *hardened
+    cap_drop: [ALL]
+
+  scheduler:
+    profiles: [app]
+    build: *api-build
+    command: ["node", "dist/schedules/main.js"]
+    environment: *server-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: *hardened
+    cap_drop: [ALL]
+    healthcheck:
+      disable: true
+
+  worker:
+    profiles: [app]
+    build:
+      context: .
+      target: worker
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: *database-url
+      REDIS_URL: *redis-url
+      QUEUE_PREFIX: ${QUEUE_PREFIX:-header-auditor}
+      ALERT_SMTP_URL: ${ALERT_SMTP_URL:-}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: *hardened
+    cap_drop: [ALL]
+
+  web:
+    profiles: [app]
+    build:
+      context: .
+      target: web
+      args:
+        API_INTERNAL_URL: http://api:3001
+    environment:
+      WEB_PUBLIC_ORIGIN: ${WEB_PUBLIC_ORIGIN:-http://localhost:3000}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp, /app/apps/web/.next/cache]
+    security_opt: *hardened
+    cap_drop: [ALL]
 
 volumes:
   postgres-data:

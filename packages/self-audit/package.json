@@ -2,7 +2,7 @@
   "name": "@header-auditor/self-audit",
   "version": "0.0.0",
   "private": true,
-  "description": "Scans header-auditor's own running dashboard and API with its own engine and fails unless every page grades A (CI gate).",
+  "description": "Scans header-auditor's own running dashboard and API with its own engine and fails unless every page grades A (CI gate); also checks its own deployment files (Dockerfile, compose, Fly.io).",
   "license": "MIT",
   "type": "module",
   "bin": {

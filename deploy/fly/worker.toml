@@ -1,0 +1,25 @@
+# Fly.io app for the scan worker. See docs/deploy.md. From the repo root:
+#
+#   fly deploy . --config deploy/fly/worker.toml --dockerfile Dockerfile
+#
+# No services and no public address: it only talks to Redis (jobs),
+# Postgres (results) and the sites it scans.
+app = "header-auditor-worker"
+primary_region = "yyz"
+
+[build]
+  build-target = "worker"
+
+[env]
+  NODE_ENV = "production"
+  LOG_LEVEL = "info"
+  QUEUE_PREFIX = "header-auditor"
+  WORKER_CONCURRENCY = "4"
+  # Must stay false in production (the worker refuses to start otherwise):
+  # the SSRF guard keeps scans away from private and metadata addresses.
+  WORKER_ALLOW_PRIVATE_TARGETS = "false"
+  # DATABASE_URL, REDIS_URL and (optionally) ALERT_SMTP_URL are secrets.
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

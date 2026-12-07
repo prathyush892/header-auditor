@@ -1,0 +1,7 @@
+# hadolint (Dockerfile linter) settings, used by the CI `docker` job.
+failure-threshold: warning
+ignored:
+  # "Pin versions in apt-get install". Debian replaces package versions when
+  # it ships security fixes, so a pinned version stops installing exactly when
+  # it matters. The base image tag and a rebuild pick up fixed packages instead.
+  - DL3008

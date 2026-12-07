@@ -1,0 +1,56 @@
+# Fly.io app for the API and the scheduler (one image, two process groups).
+# See docs/deploy.md. Deploy from the repository root:
+#
+#   fly deploy . --config deploy/fly/api.toml --dockerfile Dockerfile
+#
+# Rename the three apps (api, worker, web) to names of your own, and keep
+# API_ALLOWED_ORIGINS here and WEB_PUBLIC_ORIGIN / API_INTERNAL_URL in
+# web.toml in step with those names.
+app = "header-auditor-api"
+primary_region = "yyz"
+
+[build]
+  build-target = "api"
+
+[deploy]
+  # Runs once per release, in a temporary machine, before any new process
+  # starts. If a migration fails, the release stops and the old version
+  # keeps serving. `migrate deploy` only applies reviewed, committed SQL.
+  release_command = "node node_modules/@header-auditor/db/dist/migrate.js"
+  strategy = "rolling"
+
+[env]
+  NODE_ENV = "production"
+  LOG_LEVEL = "info"
+  # "::" so the dashboard can reach the API over Fly's IPv6 private network.
+  API_HOST = "::"
+  API_PORT = "3001"
+  API_ALLOWED_ORIGINS = "https://header-auditor-web.fly.dev"
+  # Requests arrive from the dashboard over the private network (fdaa::/16);
+  # the client address is the X-Forwarded-For entry Fly's edge added.
+  API_TRUSTED_PROXIES = "fdaa::/16"
+  AUTH_COOKIE_SECURE = "true"
+  QUEUE_PREFIX = "header-auditor"
+  # DATABASE_URL and REDIS_URL are secrets: `fly secrets set` (docs/deploy.md).
+
+[processes]
+  app = "node dist/main.js"
+  scheduler = "node dist/schedules/main.js"
+
+# No [http_service]: the API has no public address. Only the dashboard
+# reaches it, at header-auditor-api.internal:3001.
+
+[checks]
+  [checks.ready]
+    type = "http"
+    port = 3001
+    path = "/health/ready"
+    interval = "15s"
+    timeout = "3s"
+    grace_period = "30s"
+    processes = ["app"]
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+  processes = ["app", "scheduler"]
