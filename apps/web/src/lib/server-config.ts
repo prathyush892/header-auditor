@@ -39,6 +39,20 @@ export function parseApiInternalUrl(value: string | undefined): string {
   return url.origin;
 }
 
+/**
+ * `NEXT_OUTPUT=standalone` (set by the Dockerfile) makes `next build` emit a
+ * self-contained server: `.next/standalone` with only the files the server
+ * actually imports, traced from the code, instead of all of node_modules.
+ * Unset keeps the default output, which `next start` needs (local runs, the
+ * self-audit and the e2e test).
+ */
+export function parseNextOutput(value: string | undefined): "standalone" | undefined {
+  const raw = value?.trim() ?? "";
+  if (raw === "") return undefined;
+  if (raw === "standalone") return "standalone";
+  throw new WebConfigError(`NEXT_OUTPUT must be "standalone" or unset, got ${JSON.stringify(raw)}`);
+}
+
 export interface HeaderEntry {
   readonly key: string;
   readonly value: string;

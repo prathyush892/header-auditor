@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isValidNonce, NONCE_HEADER } from "@/lib/csp";
 import { config, isDashboardPath, middleware } from "@/middleware";
@@ -125,5 +125,35 @@ describe("middleware: session gate", () => {
 
   it("ignores unrelated cookies", () => {
     expect(middleware(request("/dashboard", { cookie: "theme=dark" })).status).toBe(307);
+  });
+});
+
+describe("middleware: redirect behind a public domain (WEB_PUBLIC_ORIGIN)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("uses the configured origin, not the server's own host", () => {
+    vi.stubEnv("WEB_PUBLIC_ORIGIN", "https://audit.example.com");
+    const response = middleware(request("/dashboard/sites?page=2"));
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "https://audit.example.com/login?next=%2Fdashboard%2Fsites%3Fpage%3D2",
+    );
+  });
+
+  it("still ignores forged Host and X-Forwarded-Host headers", () => {
+    vi.stubEnv("WEB_PUBLIC_ORIGIN", "https://audit.example.com");
+    const response = middleware(
+      request("/dashboard", {
+        headers: { host: "evil.example", "x-forwarded-host": "evil.example" },
+      }),
+    );
+    expect(response.headers.get("location")).toBe("https://audit.example.com/login");
+  });
+
+  it("refuses to run with an invalid origin rather than redirect somewhere wrong", () => {
+    vi.stubEnv("WEB_PUBLIC_ORIGIN", "http://audit.example.com");
+    expect(() => middleware(request("/dashboard"))).toThrow(/https/);
   });
 });

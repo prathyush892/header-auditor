@@ -12,6 +12,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { buildCsp, CSP_HEADER, generateNonce, NONCE_HEADER } from "./lib/csp";
+import { absoluteRedirectUrl, configuredPublicOrigin } from "./lib/public-origin";
 import { loginUrlFor } from "./lib/redirect";
 import { hasSessionCookie } from "./lib/session-cookie";
 
@@ -27,11 +28,16 @@ export function middleware(request: NextRequest): NextResponse {
 
   const { pathname, search } = request.nextUrl;
   if (isDashboardPath(pathname) && !hasSessionCookie(request.cookies)) {
-    // Next.js needs an absolute Location here. It is built from the request's
-    // own URL, never from the Host header, so a forged Host can't turn this
+    // Next.js needs an absolute Location here. It is built from the
+    // configured WEB_PUBLIC_ORIGIN (or, in local development, the request's
+    // own URL), never from the Host header, so a forged Host can't turn this
     // into a redirect to another site.
     const redirect = NextResponse.redirect(
-      new URL(loginUrlFor(`${pathname}${search}`), request.nextUrl),
+      absoluteRedirectUrl(
+        loginUrlFor(`${pathname}${search}`),
+        request.nextUrl,
+        configuredPublicOrigin(),
+      ),
     );
     redirect.headers.set(CSP_HEADER, csp);
     return redirect;

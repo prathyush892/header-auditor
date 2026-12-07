@@ -5,6 +5,7 @@ import {
   headerRules,
   HSTS_VALUE,
   parseApiInternalUrl,
+  parseNextOutput,
   SECURITY_HEADERS,
   WebConfigError,
 } from "@/lib/server-config";
@@ -70,5 +71,21 @@ describe("headerRules", () => {
     const last = headerRules().at(-1);
     expect(last?.source).toBe("/r/:path*");
     expect(last?.headers).toEqual([{ key: "Referrer-Policy", value: "no-referrer" }]);
+  });
+});
+
+describe("parseNextOutput", () => {
+  it("is undefined when unset or empty (next start keeps working)", () => {
+    expect(parseNextOutput(undefined)).toBeUndefined();
+    expect(parseNextOutput(" ")).toBeUndefined();
+  });
+
+  it("accepts standalone", () => {
+    expect(parseNextOutput("standalone")).toBe("standalone");
+    expect(parseNextOutput(" standalone ")).toBe("standalone");
+  });
+
+  it.each(["export", "Standalone", "server"])("rejects %s", (value) => {
+    expect(() => parseNextOutput(value)).toThrow(WebConfigError);
   });
 });

@@ -1,11 +1,27 @@
+import { fileURLToPath } from "node:url";
+
 import type { NextConfig } from "next";
 
-import { API_PROXY_PREFIX, headerRules, parseApiInternalUrl } from "./src/lib/server-config";
+import {
+  API_PROXY_PREFIX,
+  headerRules,
+  parseApiInternalUrl,
+  parseNextOutput,
+} from "./src/lib/server-config";
 
 const apiOrigin = parseApiInternalUrl(process.env.API_INTERNAL_URL);
+const output = parseNextOutput(process.env.NEXT_OUTPUT);
 
 const config: NextConfig = {
   reactStrictMode: true,
+  ...(output === undefined
+    ? {}
+    : {
+        output,
+        // Trace from the workspace root, so files imported from other
+        // workspace packages and pnpm's node_modules/.pnpm are included.
+        outputFileTracingRoot: fileURLToPath(new URL("../../", import.meta.url)),
+      }),
   // `X-Powered-By: Next.js` is exactly the info-disclosure header our own scanner flags.
   poweredByHeader: false,
   // The workspace runs ESLint from the root (`pnpm lint`); don't lint twice.
