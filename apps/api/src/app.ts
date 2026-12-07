@@ -39,6 +39,12 @@ export interface BuildAppOptions {
   readonly sharing?: SharingOptions;
   /** Enables alert rules (/sites/:id/alerts). Requires `sites`. */
   readonly alerts?: AlertsOptions;
+  /**
+   * Runs once when the app closes, after in-flight requests have finished:
+   * where the production entry point releases the Postgres pool and the Redis
+   * connection it opened. Errors propagate to `app.close()`.
+   */
+  readonly onClose?: () => Promise<void>;
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
@@ -58,7 +64,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const app = Fastify({
     logger: loggerOptions(config, options.logger),
     genReqId: generateRequestId,
-    trustProxy: config.trustProxy,
+    trustProxy: typeof config.trustProxy === "boolean" ? config.trustProxy : [...config.trustProxy],
     bodyLimit: config.bodyLimitBytes,
     requestTimeout: config.requestTimeoutMs,
     // While closing, new requests get 503 so load balancers drain this instance.
@@ -93,6 +99,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     checks: options.healthChecks ?? [],
     timeoutMs: config.readinessTimeoutMs,
   });
+
+  const { onClose } = options;
+  if (onClose !== undefined) {
+    app.addHook("onClose", async () => {
+      await onClose();
+    });
+  }
 
   return app;
 }

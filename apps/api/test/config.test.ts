@@ -143,6 +143,7 @@ describe("loadConfig", () => {
         "API_REQUEST_TIMEOUT_MS",
         "API_SHUTDOWN_TIMEOUT_MS",
         "API_TRUST_PROXY",
+        "API_TRUSTED_PROXIES",
         "AUTH_COOKIE_SECURE",
         "AUTH_RATE_LIMIT_PER_ACCOUNT",
         "AUTH_RATE_LIMIT_PER_IP",
@@ -243,6 +244,29 @@ describe("loadConfig", () => {
       ]);
     },
   );
+
+  it("parses API_TRUSTED_PROXIES into a list of addresses and subnets", () => {
+    expect(
+      loadConfig({ API_TRUSTED_PROXIES: " fdaa::/16, 10.0.0.0/8 ,172.19.0.3,uniquelocal" })
+        .trustProxy,
+    ).toEqual(["fdaa::/16", "10.0.0.0/8", "172.19.0.3", "uniquelocal"]);
+    expect(loadConfig({ API_TRUSTED_PROXIES: " , " }).trustProxy).toBe(false);
+  });
+
+  it.each(["1", "true", "10.0.0.0/33", "fdaa::/129", "10.0.0.0/8/1", "api.internal", "*"])(
+    "rejects API_TRUSTED_PROXIES=%j",
+    (value) => {
+      expect(problemsFor({ API_TRUSTED_PROXIES: value })).toEqual([
+        expect.stringMatching(/^API_TRUSTED_PROXIES: /),
+      ]);
+    },
+  );
+
+  it("refuses API_TRUSTED_PROXIES together with API_TRUST_PROXY=true", () => {
+    expect(problemsFor({ API_TRUST_PROXY: "true", API_TRUSTED_PROXIES: "10.0.0.0/8" })).toEqual([
+      expect.stringMatching(/^API_TRUSTED_PROXIES: .*not both/),
+    ]);
+  });
 
   it("rejects unknown NODE_ENV and LOG_LEVEL values", () => {
     const problems = problemsFor({ NODE_ENV: "staging", LOG_LEVEL: "verbose" });

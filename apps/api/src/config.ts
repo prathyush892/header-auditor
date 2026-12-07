@@ -74,6 +74,39 @@ const host = z
   .refine(isBindableHost, "must be a hostname or IP address (no scheme or port)")
   .transform((value) => value.replace(/^\[(.*)\]$/, "$1"));
 
+/** proxy-addr's named ranges: 127.0.0.1/8 + ::1, link-local, unique-local (fc00::/7, 10/8, ...). */
+export const TRUSTED_PROXY_KEYWORDS: readonly string[] = ["loopback", "linklocal", "uniquelocal"];
+
+/** An IP address or CIDR subnet (e.g. 10.0.0.0/8, fdaa::/16), or a proxy-addr keyword. */
+export function isTrustedProxyEntry(value: string): boolean {
+  if (TRUSTED_PROXY_KEYWORDS.includes(value)) return true;
+  const [address, prefix, ...rest] = value.split("/");
+  if (address === undefined || rest.length > 0) return false;
+  const family = isIP(address);
+  if (family === 0) return false;
+  if (prefix === undefined) return true;
+  if (!/^\d{1,3}$/.test(prefix)) return false;
+  return Number(prefix) <= (family === 4 ? 32 : 128);
+}
+
+const trustedProxyList = z.string().transform((value, ctx) => {
+  const entries = value
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "");
+  if (entries.length === 0) return undefined;
+  for (const entry of entries) {
+    if (!isTrustedProxyEntry(entry)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${JSON.stringify(entry)} is not an IP address, CIDR subnet or one of ${TRUSTED_PROXY_KEYWORDS.join(", ")}`,
+      });
+      return z.NEVER;
+    }
+  }
+  return entries;
+});
+
 /**
  * A browser origin: scheme + host + optional port, nothing else. Compared
  * byte-for-byte against the `Origin` request header, so it is normalised
@@ -177,6 +210,11 @@ const envSchema = z.object({
   API_HOST: host.default("127.0.0.1"),
   API_PORT: integer(0, 65_535).default(3001),
   API_TRUST_PROXY: booleanFlag.default(false),
+  // Addresses/subnets of the proxies in front of the API. The client IP is the
+  // first X-Forwarded-For entry, read from the right, that is *not* one of
+  // them. Safer than API_TRUST_PROXY=true, which believes the whole header,
+  // including whatever the client wrote into it.
+  API_TRUSTED_PROXIES: trustedProxyList.optional(),
   API_BODY_LIMIT_BYTES: integer(KIB, 10 * MIB).default(MIB),
   API_REQUEST_TIMEOUT_MS: integer(1_000, 120_000).default(30_000),
   API_SHUTDOWN_TIMEOUT_MS: integer(1_000, 60_000).default(10_000),
@@ -228,6 +266,9 @@ function crossFieldProblems(env: ParsedEnv): string[] {
   if (env.NODE_ENV === "production" && env.SITES_ALLOW_PRIVATE_TARGETS) {
     problems.push("SITES_ALLOW_PRIVATE_TARGETS: must be false in production");
   }
+  if (env.API_TRUST_PROXY && env.API_TRUSTED_PROXIES !== undefined) {
+    problems.push("API_TRUSTED_PROXIES: set either it or API_TRUST_PROXY=true, not both");
+  }
   return problems;
 }
 
@@ -241,7 +282,11 @@ export interface ApiConfig {
   readonly logLevel: LogLevel;
   readonly host: string;
   readonly port: number;
-  readonly trustProxy: boolean;
+  /**
+   * Fastify's `trustProxy`: false (use the socket address), true (trust the
+   * whole X-Forwarded-For chain) or the addresses/subnets of trusted proxies.
+   */
+  readonly trustProxy: boolean | readonly string[];
   readonly bodyLimitBytes: number;
   readonly requestTimeoutMs: number;
   readonly shutdownTimeoutMs: number;
@@ -345,7 +390,10 @@ export function loadConfig(env: Env = process.env): ApiConfig {
     logLevel: parsed.LOG_LEVEL,
     host: parsed.API_HOST,
     port: parsed.API_PORT,
-    trustProxy: parsed.API_TRUST_PROXY,
+    trustProxy:
+      parsed.API_TRUSTED_PROXIES === undefined
+        ? parsed.API_TRUST_PROXY
+        : Object.freeze([...parsed.API_TRUSTED_PROXIES]),
     bodyLimitBytes: parsed.API_BODY_LIMIT_BYTES,
     requestTimeoutMs: parsed.API_REQUEST_TIMEOUT_MS,
     shutdownTimeoutMs: parsed.API_SHUTDOWN_TIMEOUT_MS,
