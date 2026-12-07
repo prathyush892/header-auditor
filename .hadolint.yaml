@@ -5,3 +5,7 @@ ignored:
   # it ships security fixes, so a pinned version stops installing exactly when
   # it matters. The base image tag and a rebuild pick up fixed packages instead.
   - DL3008
+  # "Always tag the version of an image explicitly". The FROM lines use
+  # ${NODE_IMAGE}, which hadolint can't resolve; the ARG default does carry a
+  # tag, and packages/self-audit/test/deploy-config.test.ts enforces it.
+  - DL3006

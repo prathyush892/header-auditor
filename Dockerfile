@@ -69,9 +69,14 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store \
 FROM ${NODE_IMAGE} AS runtime
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1
+# Debian security updates published since the base image was built: the
+# first Trivy scan found fixed-but-not-yet-included CVEs (PAM, zlib, zstd).
 # npm, corepack and yarn are not needed at runtime: removing them removes
 # their dependency trees (and the CVEs that come with them) from the image.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
            /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 WORKDIR /app
