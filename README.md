@@ -81,7 +81,24 @@ packages/
   db/           # Prisma schema + migrations for PostgreSQL, typed client
   vuln-gate/    # CI policy over pnpm audit, pip-audit and Trivy reports (expiring exceptions)
 spec/parity/    # shared test cases both engines must agree on (status, score, weight)
+Dockerfile      # production images: api (+ scheduler, migrations), worker, web
+deploy/         # Fly.io configs and a post-deploy smoke test
 ```
+
+## Deploy
+
+The whole stack from the production images, on your machine:
+
+```bash
+cp .env.example .env    # then replace both change-me-local-only passwords
+docker compose --profile app up -d --build
+deploy/smoke-test.sh    # then open http://localhost:3000
+```
+
+[docs/deploy.md](docs/deploy.md) covers the images, the configuration a
+production deploy needs, and step-by-step Fly.io deployment (three apps:
+public dashboard, private API + scheduler, worker; migrations run as the
+release step).
 
 ## Development
 
