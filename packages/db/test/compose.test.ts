@@ -46,7 +46,8 @@ describe("docker-compose.yml", () => {
 
   it("publishes every port on 127.0.0.1 only", () => {
     const ports = publishedPorts(compose);
-    expect(ports).toHaveLength(2);
+    // postgres, redis, and the dashboard (profile "app"); never the API.
+    expect(ports).toHaveLength(3);
     for (const port of ports) expect(port).toMatch(/^127\.0\.0\.1:/);
   });
 
@@ -56,7 +57,7 @@ describe("docker-compose.yml", () => {
     expect(compose).not.toMatch(/PASSWORD:-/);
   });
 
-  it("pins image versions instead of :latest", () => {
+  it("pins upstream image versions instead of :latest", () => {
     const images = [...compose.matchAll(/^\s+image:\s+(\S+)$/gm)].map((m) => m[1]);
     expect(images.length).toBeGreaterThan(0);
     for (const image of images) expect(image).toMatch(/:\d/);
