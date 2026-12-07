@@ -16,7 +16,8 @@ on:
       - "**/package.json"
       - "cli-python/pyproject.toml"
       - "docker-compose.yml"
-      - "**/Dockerfile*"
+      - "Dockerfile"
+      - ".dockerignore"
       - "security/**"
       - "packages/vuln-gate/**"
       - ".github/workflows/security.yml"
@@ -108,12 +109,21 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @header-auditor/vuln-gate build
-      - name: Scan every image docker-compose.yml runs
-        # Trivy pulls each image from its registry itself; the Docker socket
-        # is not mounted into the scanner container. The vulnerability DB is
-        # cached in a named volume across images within this job.
+      - name: Build the application images
+        # The same Dockerfile targets docker-compose.yml's "app" profile and
+        # the Fly.io configs use. Saved as tarballs so Trivy can scan them
+        # without the Docker socket being mounted into the scanner.
         run: |
-          mkdir -p reports
+          mkdir -p reports images
+          for target in api worker web; do
+            docker build --target "$target" -t "header-auditor-$target:scan" .
+            docker save "header-auditor-$target:scan" -o "images/$target.tar"
+          done
+      - name: Scan upstream images (docker-compose.yml) and our own
+        # Trivy pulls each upstream image from its registry itself; the Docker
+        # socket is not mounted into the scanner container. The vulnerability
+        # DB is cached in a named volume across images within this job.
+        run: |
           images=$(docker compose --env-file .env.example config --images | sort -u)
           for image in $images; do
             name=$(printf '%s' "$image" | tr '/:@' '___')
@@ -125,9 +135,21 @@ jobs:
               --output "/reports/trivy-$name.json" "$image"
             echo "::endgroup::"
           done
+          for target in api worker web; do
+            echo "::group::trivy header-auditor-$target"
+            docker run --rm \
+              -v "$PWD/reports:/reports" \
+              -v "$PWD/images:/images:ro" \
+              -v trivy-cache:/root/.cache/trivy \
+              "$TRIVY_IMAGE" image --quiet --scanners vuln --format json \
+              --output "/reports/trivy-header-auditor-$target.json" \
+              --input "/images/$target.tar"
+            echo "::endgroup::"
+          done
       - name: Gate (high/critical with a fix available)
-        # --ignore-unfixed: these are upstream images; with no fixed release
+        # --ignore-unfixed: with no fixed release (in Debian, Alpine or npm)
         # the only remedy is waiting for one, so those are listed, not blocking.
+        # A fixed one blocks: rebuild on a newer base image or bump the package.
         run: |
           set -o pipefail
           args=()

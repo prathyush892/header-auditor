@@ -111,3 +111,45 @@ jobs:
             apps/e2e/playwright-report
             apps/e2e/test-results
           retention-days: 7
+
+  docker:
+    name: Docker images (build + smoke test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Pinned like the other scanners in security.yml; bump by hand.
+      HADOLINT_IMAGE: "hadolint/hadolint:v2.12.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Lint the Dockerfile (hadolint)
+        run: docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" "$HADOLINT_IMAGE" < Dockerfile
+      - name: Shellcheck the smoke test
+        run: shellcheck deploy/smoke-test.sh
+      # The whole stack from the production images: Postgres, Redis, the
+      # one-shot migration, API, scheduler, worker and dashboard. Placeholder
+      # passwords from .env.example; everything is bound to 127.0.0.1.
+      - name: Build the images and start the stack
+        run: docker compose --env-file .env.example --profile app up -d --build
+      - name: Smoke test through the dashboard
+        run: deploy/smoke-test.sh http://127.0.0.1:3000 http://localhost:3000
+      - name: Migrations ran, and no process runs as root
+        run: |
+          set -euo pipefail
+          status=$(docker compose --env-file .env.example ps -a --format '{{.ExitCode}}' migrate)
+          [ "$status" = "0" ] || { echo "migrate exited with $status"; exit 1; }
+          for service in api scheduler worker web; do
+            uid=$(docker compose --env-file .env.example exec -T "$service" id -u)
+            echo "$service runs as uid $uid"
+            [ "$uid" != "0" ] || { echo "$service runs as root"; exit 1; }
+          done
+      - name: Image sizes
+        if: always()
+        run: docker image ls --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}' | grep -E 'REPOSITORY|header-auditor' || true
+      - name: Container logs (on failure)
+        if: failure()
+        run: docker compose --env-file .env.example --profile app logs --no-color --tail 200 || true
+      - name: Stop the stack
+        if: always()
+        run: docker compose --env-file .env.example --profile app down -v

@@ -55,8 +55,21 @@ updates:
     commit-message:
       prefix: "chore(ci)"
 
-  # Image tags in docker-compose.yml (postgres, redis; the app images join in
-  # roadmap step 27).
+  # Base image in the Dockerfile (node:22-bookworm-slim).
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Toronto
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(docker)"
+
+  # Image tags in docker-compose.yml (postgres, redis; the app services are
+  # built from the Dockerfile above).
   - package-ecosystem: docker-compose
     directory: /
     schedule:
