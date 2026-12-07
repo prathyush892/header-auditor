@@ -69,4 +69,4 @@ Rules that every step follows:
 - [x] 25. Security tooling in CI: CodeQL, dependency audit, Dependabot, Docker image scan
 - [x] 26. Playwright end-to-end test: sign up → add site → scan mock target → view report
 - [x] 27. Production Dockerfiles + deploy guide (Fly.io or Railway) and a live demo (configs and guide done; the demo itself needs the owner's Fly.io account: `docs/deploy.md` §3)
-- [ ] 28. README overhaul: screenshots/GIF, architecture diagram, threat model section, "design decisions" section
+- [x] 28. README overhaul: screenshots/GIF, architecture diagram, threat model section, "design decisions" section
